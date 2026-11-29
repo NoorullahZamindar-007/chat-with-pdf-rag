@@ -25,15 +25,29 @@ def _metadata(doc: Any) -> dict:
 
     Some retrievers hand back chunks with metadata=None; without this guard
     a single such chunk crashed prompt building with AttributeError.
+    Plain-dict chunks (from a JSON retriever) carry their metadata under
+    the "metadata" key instead of an attribute; without this branch the
+    chunk's text and page were silently dropped from the prompt.
     """
-    return getattr(doc, "metadata", None) or {}
+    if isinstance(doc, dict):
+        raw = doc.get("metadata")
+    else:
+        raw = getattr(doc, "metadata", None)
+    return raw if isinstance(raw, dict) else {}
 
 
 def build_context(documents: list[Any]) -> str:
     """Format retrieved chunks with their page numbers for the LLM."""
     blocks = []
     for doc in documents:
-        text = getattr(doc, "page_content", getattr(doc, "text", ""))
+        # Plain-dict chunks (from a JSON retriever) carry their text
+        # under "page_content"/"text" keys, not attributes: getattr on
+        # a dict returned "" for both, so the chunk was skipped as
+        # empty and never reached the LLM at all.
+        if isinstance(doc, dict):
+            text = doc.get("page_content", doc.get("text", ""))
+        else:
+            text = getattr(doc, "page_content", getattr(doc, "text", ""))
         # An empty-text chunk used to contribute a bare "[Page 3]" block
         # with nothing after it, which reads to the LLM as a cited source
         # with no content; skip it so citations only cover real text.

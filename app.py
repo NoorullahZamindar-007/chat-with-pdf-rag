@@ -592,6 +592,17 @@ def answer_user_question(question: str, settings) -> dict:
     logger.info("Retrieval completed: document_id=%s chunks=%s", st.session_state.document_id, len(docs))
 
     for doc in docs:
+        # Plain-dict chunks from a JSON retriever: attribute access on
+        # a dict crashed the whole chat turn here, while the
+        # retrieved-chunks renderer below already handles dicts.
+        if isinstance(doc, dict):
+            metadata = doc.get("metadata") or {}
+            if not isinstance(metadata, dict):
+                metadata = {}
+            if "page" not in metadata and "page_number" in metadata:
+                metadata["page"] = metadata["page_number"]
+            doc["metadata"] = metadata
+            continue
         # A retrieved doc can carry metadata=None; normalise it before
         # the page-aliasing below and before the docs reach the renderer.
         # A non-dict metadata value (a stray string from a JSON

@@ -42,6 +42,31 @@ def test_build_context_and_final_answer_tolerate_none_metadata():
     }
 
 
+def test_build_context_and_final_answer_tolerate_plain_dict_chunks():
+    # A plain-dict chunk (from a JSON retriever) used to be skipped as
+    # empty: getattr(doc, "page_content") on a dict returns "", so the
+    # chunk never reached the LLM and its page never reached source_pages.
+    chunk = {"page_content": "Refunds take 30 days.", "metadata": {"page_number": 3}}
+
+    assert "[Page 3]" in build_context([chunk])
+    assert "Refunds take 30 days." in build_context([chunk])
+    assert format_final_answer("Some answer", [chunk]) == {
+        "answer": "Some answer",
+        "source_pages": [3],
+    }
+
+
+def test_build_context_tolerates_dict_chunk_with_text_key_and_bad_metadata():
+    chunk = {"text": "Refunds take 30 days.", "metadata": "not-a-dict"}
+
+    assert "[Page unknown]" in build_context([chunk])
+    assert "Refunds take 30 days." in build_context([chunk])
+    assert format_final_answer("Some answer", [chunk]) == {
+        "answer": "Some answer",
+        "source_pages": [],
+    }
+
+
 def test_build_context_skips_empty_text_chunks():
     # An empty-text chunk used to add a bare "[Page 3]" block with no
     # content, which the LLM could read as a cited source.

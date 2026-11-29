@@ -161,3 +161,25 @@ def test_dict_metadata_page_number_is_aliased_to_page(qa_state):
     state["vector_store"] = _FakeStore([doc])
     app.answer_user_question("What is this?", SimpleNamespace(top_k=5))
     assert seen["docs"][0].metadata == {"page_number": 4, "page": 4}
+
+
+def test_plain_dict_doc_is_normalised_and_page_aliased(qa_state):
+    # A plain-dict chunk (from a JSON retriever) used to crash
+    # answer_user_question on `doc.metadata` with AttributeError and
+    # lose the whole chat turn, while the retrieved-chunks renderer
+    # already handles dicts.
+    state, seen = qa_state
+    doc = {"page_content": "some text", "metadata": {"page_number": 4}}
+    state["vector_store"] = _FakeStore([doc])
+    result = app.answer_user_question("What is this?", SimpleNamespace(top_k=5))
+    assert result["answer"] == "an answer"
+    assert seen["docs"][0]["metadata"] == {"page_number": 4, "page": 4}
+
+
+def test_plain_dict_doc_with_bad_metadata_is_normalised(qa_state):
+    state, seen = qa_state
+    doc = {"page_content": "some text", "metadata": "not-a-dict"}
+    state["vector_store"] = _FakeStore([doc])
+    result = app.answer_user_question("What is this?", SimpleNamespace(top_k=5))
+    assert result["answer"] == "an answer"
+    assert seen["docs"][0]["metadata"] == {}
