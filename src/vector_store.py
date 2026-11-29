@@ -94,6 +94,13 @@ def _existing_ids(vector_store: Any, ids: list[str]) -> set[str]:
     """Ask Chroma which IDs already exist; fail loudly if the backend cannot check."""
     try:
         existing = vector_store.get(ids=ids)
+        # A backend reply that is not a dict (a bare list, for example)
+        # used to escape .get as a bare AttributeError instead of the
+        # loud error below, so the failure surfaced later as a
+        # confusing duplicate-ID error instead of the real Chroma
+        # problem. Parse inside the try so any malformed reply fails
+        # the same way a failed get does.
+        return set(existing.get("ids", []) or [])
     except Exception as exc:
         # Returning an empty set here used to make callers treat every
         # chunk as new and re-add them, so a transient backend/read
@@ -102,7 +109,6 @@ def _existing_ids(vector_store: Any, ids: list[str]) -> set[str]:
         # collection returns {"ids": []}, not an error, so raising only
         # fires on a genuine backend failure.
         raise RuntimeError("Could not check existing chunk IDs in Chroma.") from exc
-    return set(existing.get("ids", []) or [])
 
 
 def _add_texts_in_batches(vector_store: Any, texts: list[str], metadatas: list[dict], ids: list[str], batch_size: int) -> None:

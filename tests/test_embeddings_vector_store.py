@@ -273,6 +273,42 @@ def test_add_chunks_reports_a_failed_existing_id_check(monkeypatch):
     assert store.added == []
 
 
+def test_add_chunks_reports_a_malformed_existing_id_reply(monkeypatch):
+    from src import vector_store
+
+    class MalformedStore:
+        def __init__(self):
+            self.added = []
+
+        def get(self, ids):
+            return ["not", "a", "dict"]
+
+        def add_texts(self, texts, metadatas, ids):
+            self.added.append((texts, metadatas, ids))
+
+        def persist(self):
+            pass
+
+    store = MalformedStore()
+    monkeypatch.setattr(vector_store, "get_vector_store", lambda collection_name: store)
+
+    chunks = [
+        SimpleNamespace(
+            chunk_id="doc_page_1_chunk_0",
+            text="some text",
+            metadata={"document_id": "doc"},
+        ),
+    ]
+
+    # A backend reply that is not a dict used to escape .get as a bare
+    # AttributeError instead of the loud "Could not check" error, so
+    # the failure surfaced later as a confusing duplicate-ID error.
+    # Nothing may be written when the reply cannot be read.
+    with pytest.raises(RuntimeError, match="Could not check existing chunk IDs"):
+        vector_store.add_chunks_to_vector_store(chunks, "pdf_docs")
+    assert store.added == []
+
+
 def test_index_documents_stores_chunk_id_in_metadata(monkeypatch):
     """Chunks indexed through the compat path must carry chunk_id in metadata.
 
