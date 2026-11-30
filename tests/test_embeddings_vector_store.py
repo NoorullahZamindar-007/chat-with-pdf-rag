@@ -378,3 +378,47 @@ def test_add_chunks_to_vector_store_tolerates_non_dict_metadata(monkeypatch):
 
     assert added_ids == ["doc_page_1_chunk_0"]
     assert store.added[0][1] == [{"chunk_id": "doc_page_1_chunk_0"}]
+
+
+def test_add_chunks_to_vector_store_indexes_plain_dict_chunks(monkeypatch):
+    # Plain-dict chunks (from a JSON retriever) carry their text under
+    # "page_content"/"text" keys, their metadata under "metadata" and
+    # their id under "chunk_id": getattr on a dict used to return ""
+    # for the text, so every dict chunk was skipped as empty and never
+    # indexed — the same tolerance the retriever now applies.
+    from src import vector_store
+
+    class FakeStore:
+        def __init__(self):
+            self.added = []
+
+        def get(self, ids):
+            return {"ids": []}
+
+        def add_texts(self, texts, metadatas, ids):
+            self.added.append((texts, metadatas, ids))
+
+        def persist(self):
+            pass
+
+    store = FakeStore()
+    monkeypatch.setattr(vector_store, "get_vector_store", lambda collection_name: store)
+
+    chunks = [
+        {
+            "page_content": "dict text",
+            "chunk_id": "doc_page_1_chunk_0",
+            "metadata": {"document_id": "doc", "page_number": 1},
+        },
+        {
+            "text": "text-key chunk",
+            "metadata": {"document_id": "doc", "page_number": 2, "chunk_id": "doc_page_2_chunk_0"},
+        },
+    ]
+
+    added_ids = vector_store.add_chunks_to_vector_store(chunks, "pdf_docs")
+
+    assert added_ids == ["doc_page_1_chunk_0", "doc_page_2_chunk_0"]
+    assert store.added[0][0] == ["dict text", "text-key chunk"]
+    assert store.added[0][1][0]["document_id"] == "doc"
+    assert store.added[0][1][1]["chunk_id"] == "doc_page_2_chunk_0"

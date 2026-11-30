@@ -53,17 +53,28 @@ def retrieve_relevant_chunks(
 
     results: list[dict] = []
     for doc, score in pairs:
-        # A retrieved chunk can carry a non-dict metadata value (a
-        # stray string from a JSON retriever, for example); dict() on
-        # it raises ValueError/TypeError and loses the whole retrieval,
-        # so treat it as no metadata instead — the same tolerance the
-        # chunker, the prompt builder and the chat renderer already
-        # apply to non-dict metadata.
-        raw_metadata = getattr(doc, "metadata", None) or {}
+        # Plain-dict chunks (from a JSON retriever) carry their text
+        # under "page_content"/"text" keys and their metadata under
+        # "metadata", not attributes: getattr on a dict returned "" for
+        # the text and {} for the metadata, so the chunk reached the
+        # LLM as an empty block with no page — the same tolerance the
+        # prompt builder and the chat renderer already apply.
+        if isinstance(doc, dict):
+            raw_metadata = doc.get("metadata") or {}
+            text = doc.get("page_content", doc.get("text", "")) or ""
+        else:
+            raw_metadata = getattr(doc, "metadata", None) or {}
+            text = getattr(doc, "page_content", getattr(doc, "text", "")) or ""
+        # A retrieved chunk can also carry a non-dict metadata value
+        # (a stray string from a JSON retriever, for example); dict()
+        # on it raises ValueError/TypeError and loses the whole
+        # retrieval, so treat it as no metadata instead — the same
+        # tolerance the chunker, the prompt builder and the chat
+        # renderer already apply to non-dict metadata.
         metadata = dict(raw_metadata) if isinstance(raw_metadata, dict) else {}
         results.append(
             {
-                "text": getattr(doc, "page_content", ""),
+                "text": text,
                 "page_number": metadata.get("page_number", metadata.get("page")),
                 "similarity_score": score,
                 "metadata": metadata,

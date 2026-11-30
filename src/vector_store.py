@@ -73,7 +73,14 @@ def delete_collection(collection_name: str) -> None:
 
 
 def _chunk_text(chunk: Any) -> str:
-    return getattr(chunk, "text", getattr(chunk, "page_content", ""))
+    # Plain-dict chunks (from a JSON retriever) carry their text under
+    # "page_content"/"text" keys, not attributes: getattr on a dict
+    # returned "" for both, so the chunk was skipped as empty and never
+    # indexed — the same tolerance the retriever and the prompt builder
+    # already apply.
+    if isinstance(chunk, dict):
+        return chunk.get("page_content", chunk.get("text", "")) or ""
+    return getattr(chunk, "text", getattr(chunk, "page_content", "")) or ""
 
 
 def _chunk_metadata(chunk: Any) -> dict:
@@ -82,11 +89,17 @@ def _chunk_metadata(chunk: Any) -> dict:
     # ValueError/TypeError and loses the whole index batch, so treat
     # it as no metadata instead — the same tolerance the retriever
     # and the chat renderer already apply to non-dict metadata.
-    raw = getattr(chunk, "metadata", None) or {}
+    # Plain-dict chunks carry theirs under the "metadata" key.
+    if isinstance(chunk, dict):
+        raw = chunk.get("metadata") or {}
+    else:
+        raw = getattr(chunk, "metadata", None) or {}
     return dict(raw) if isinstance(raw, dict) else {}
 
 
 def _chunk_id(chunk: Any, fallback: str) -> str:
+    if isinstance(chunk, dict):
+        return chunk.get("chunk_id") or _chunk_metadata(chunk).get("chunk_id") or fallback
     return getattr(chunk, "chunk_id", None) or _chunk_metadata(chunk).get("chunk_id") or fallback
 
 

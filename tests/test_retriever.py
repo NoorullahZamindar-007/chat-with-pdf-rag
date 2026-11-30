@@ -125,3 +125,31 @@ def test_retrieve_relevant_chunks_tolerates_non_dict_metadata(monkeypatch):
     assert results[0]["metadata"] == {}
     assert results[0]["page_number"] is None
     assert results[1]["metadata"] == {}
+
+
+def test_retrieve_relevant_chunks_keeps_plain_dict_chunks(monkeypatch):
+    # Plain-dict chunks (from a JSON retriever) carry their text under
+    # "page_content"/"text" keys and their metadata under "metadata":
+    # getattr on a dict used to return "" for the text and {} for the
+    # metadata, so the chunk reached the LLM as an empty block with no
+    # page — the same tolerance the prompt builder already applies.
+    class DictStore:
+        def similarity_search_with_relevance_scores(self, question, k, filter):
+            return [
+                ({"page_content": "dict text", "metadata": {"page_number": 2}}, 0.9),
+                ({"text": "text-key chunk", "metadata": {"page": 5}}, 0.8),
+                ({"page_content": "no metadata chunk"}, 0.7),
+            ]
+
+    monkeypatch.setattr(retriever, "get_vector_store", lambda name: DictStore())
+
+    results = retriever.retrieve_relevant_chunks("What is this?", "pdf_docs", "doc-abc")
+
+    assert results[0]["text"] == "dict text"
+    assert results[0]["page_number"] == 2
+    assert results[0]["metadata"] == {"page_number": 2}
+    assert results[1]["text"] == "text-key chunk"
+    assert results[1]["page_number"] == 5
+    assert results[2]["text"] == "no metadata chunk"
+    assert results[2]["page_number"] is None
+    assert results[2]["metadata"] == {}
