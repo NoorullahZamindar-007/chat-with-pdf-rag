@@ -113,7 +113,7 @@ Important variables:
 - `OLLAMA_LLM_MODEL`: Ollama chat model
 - `LLM_MAX_TOKENS`: output token limit
 - `LLM_TIMEOUT`: seconds before an LLM request times out
-- `EMBEDDING_PROVIDER`: `sentence-transformers` or `ollama`
+- `EMBEDDING_PROVIDER`: `sentence-transformers`, `huggingface` (the same SentenceTransformers model under its other name) or `ollama`
 - `SENTENCE_TRANSFORMER_MODEL`: HuggingFace embedding model
 - `OLLAMA_EMBED_MODEL`: Ollama embedding model
 - `EMBEDDING_BATCH_SIZE`: chunks embedded per ChromaDB write batch
