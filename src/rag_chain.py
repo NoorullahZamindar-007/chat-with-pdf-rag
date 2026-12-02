@@ -107,6 +107,16 @@ def _source_page(page: Any) -> int | None:
 
 
 def format_final_answer(answer: str, documents: list[Any]) -> dict:
+    # A non-string answer (None from a wrapper, or a raw value passed
+    # by a direct caller) used to crash on .strip() with a bare
+    # AttributeError and lose the whole turn; coerce it like
+    # _response_text does, so only a genuinely empty answer falls back.
+    if answer is None:
+        text = ""
+    elif isinstance(answer, str):
+        text = answer.strip()
+    else:
+        text = str(answer).strip()
     pages = sorted(
         {
             page_number
@@ -119,7 +129,7 @@ def format_final_answer(answer: str, documents: list[Any]) -> dict:
             if page_number is not None
         }
     )
-    return {"answer": answer.strip() or FALLBACK_ANSWER, "source_pages": pages}
+    return {"answer": text or FALLBACK_ANSWER, "source_pages": pages}
 
 
 def answer_question(question: str, documents: list[Any], llm) -> dict:

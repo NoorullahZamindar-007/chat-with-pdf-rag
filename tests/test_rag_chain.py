@@ -161,3 +161,21 @@ def test_answer_question_falls_back_when_llm_content_is_none():
     result = answer_question("What is the refund period?", [doc("Refunds take 30 days.", 2)], llm)
 
     assert result == {"answer": FALLBACK_ANSWER, "source_pages": [2]}
+
+
+def test_format_final_answer_tolerates_non_string_answer():
+    # A None or non-string answer used to crash on .strip() with a bare
+    # AttributeError and lose the whole turn; coerce it like
+    # _response_text does, so only a genuinely empty answer falls back.
+    assert format_final_answer(None, []) == {
+        "answer": FALLBACK_ANSWER,
+        "source_pages": [],
+    }
+    assert format_final_answer(42, []) == {
+        "answer": "42",
+        "source_pages": [],
+    }
+    assert format_final_answer("  ", []) == {
+        "answer": FALLBACK_ANSWER,
+        "source_pages": [],
+    }
