@@ -118,6 +118,22 @@ def test_save_uploaded_pdf_reports_whether_it_created_the_file(tmp_path):
     assert first_path.read_bytes() == b"%PDF-1.7 fake"
 
 
+def test_save_uploaded_pdf_leaves_no_partial_file_when_the_rename_fails(tmp_path, monkeypatch):
+    # A failed write used to leave a partial file at the hash path,
+    # which every later upload of the same PDF reused as if complete.
+    # The save must be all-or-nothing: no target file and no temp file.
+    from src import pdf_loader
+
+    def failing_replace(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(pdf_loader.os, "replace", failing_replace)
+
+    with pytest.raises(OSError, match="disk full"):
+        save_uploaded_pdf(_FakeUpload(b"%PDF-1.7 fake"), tmp_path)
+
+    assert list(tmp_path.iterdir()) == []
+
 def test_clean_text_normalizes_noise_without_removing_punctuation():
     messy = " Hello,\x00   world! \n\n\n This   stays: yes? "
 

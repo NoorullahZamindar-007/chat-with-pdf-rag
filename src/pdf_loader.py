@@ -1,4 +1,6 @@
 import hashlib
+import os
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -133,7 +135,24 @@ def save_uploaded_pdf(uploaded_file, upload_dir: Path) -> tuple[Path, str, bool]
     pdf_path = upload_dir / f"{file_hash}.pdf"
     created = not pdf_path.exists()
     if created:
-        pdf_path.write_bytes(data)
+        # Write to a temp file in the same directory and rename it into
+        # place: a crash or failed write mid-save used to leave a partial
+        # file at the hash path, and every later upload of the same PDF
+        # reused it (created=False) and failed extraction as "corrupt".
+        # os.replace is atomic on the same filesystem, and the temp file
+        # is removed if anything fails so no junk accumulates.
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                dir=upload_dir, prefix=".upload-", suffix=".tmp", delete=False
+            ) as tmp:
+                tmp_path = Path(tmp.name)
+                tmp.write(data)
+            os.replace(tmp_path, pdf_path)
+        except BaseException:
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
+            raise
     return pdf_path, file_hash, created
 
 
