@@ -510,3 +510,30 @@ def test_groq_error_with_list_body_is_a_clear_api_error(monkeypatch):
         llm.generate_answer("hello", settings=settings)
     assert "API request failed" in str(excinfo.value)
     assert '["oops"]' in str(excinfo.value)
+
+
+def test_get_llm_client_strips_whitespace_from_provider():
+    """A provider passed with surrounding spaces must still match.
+
+    Config values are stripped at load, but a direct caller can pass
+    " groq " (pasted, like .env values): without the strip it fell
+    through to "Unsupported LLM provider" instead of matching.
+    """
+    from src.llm import get_llm_client
+
+    settings = SimpleNamespace(
+        llm_provider="groq",
+        groq_api_key="secret-key",
+        groq_model="llama-3.1-8b-instant",
+        ollama_base_url="http://localhost:11434",
+        ollama_llm_model="llama3.1",
+        llm_max_tokens=800,
+    )
+
+    groq = get_llm_client(settings, provider=" groq ")
+    assert groq.provider == "groq"
+    assert groq.model == "llama-3.1-8b-instant"
+
+    ollama = get_llm_client(settings, provider=" Ollama ")
+    assert ollama.provider == "ollama"
+    assert ollama.model == "llama3.1"

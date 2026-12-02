@@ -8,7 +8,10 @@ def get_embedding_function(settings: Settings | None = None, provider: str | Non
     each other, which lets Chroma retrieve PDF chunks relevant to a question.
     """
     settings = settings or get_settings()
-    selected = (provider or settings.embedding_provider).lower().replace("_", "-")
+    # Config values are stripped at load, but a direct caller can pass
+    # " ollama " (pasted, like .env values): without the strip it fell
+    # through to "Unsupported embedding provider" instead of matching.
+    selected = (provider or settings.embedding_provider).strip().lower().replace("_", "-")
 
     if selected in {"sentence-transformers", "huggingface"}:
         try: 

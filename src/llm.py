@@ -64,7 +64,10 @@ class _CompatLLM:
 def get_llm_client(settings: Settings | None = None, provider: str | None = None) -> LLMClient:
     """Build the configured LLM client without hardcoding or printing secrets."""
     settings = settings or get_settings()
-    selected = (provider or settings.llm_provider).lower()
+    # Config values are stripped at load, but a direct caller can pass
+    # " groq " (pasted, like .env values): without the strip it fell
+    # through to "Unsupported LLM provider" instead of matching.
+    selected = (provider or settings.llm_provider).strip().lower()
     max_tokens = getattr(settings, "llm_max_tokens", 800)
     timeout = getattr(settings, "llm_timeout", 60)
 

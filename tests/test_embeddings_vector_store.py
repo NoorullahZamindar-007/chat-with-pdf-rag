@@ -422,3 +422,38 @@ def test_add_chunks_to_vector_store_indexes_plain_dict_chunks(monkeypatch):
     assert store.added[0][0] == ["dict text", "text-key chunk"]
     assert store.added[0][1][0]["document_id"] == "doc"
     assert store.added[0][1][1]["chunk_id"] == "doc_page_2_chunk_0"
+
+
+def test_get_embedding_function_strips_whitespace_from_provider(monkeypatch):
+    # Config values are stripped at load, but a direct caller can pass
+    # " ollama " (pasted, like .env values): without the strip it fell
+    # through to "Unsupported embedding provider" instead of matching.
+    # Stub the langchain_ollama import so the test does not need the
+    # real embedding backend installed.
+    import sys
+    import types
+
+    from src.embeddings import get_embedding_function
+
+    captured = {}
+
+    class FakeOllamaEmbeddings:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    module = types.ModuleType("langchain_ollama")
+    module.OllamaEmbeddings = FakeOllamaEmbeddings
+    monkeypatch.setitem(sys.modules, "langchain_ollama", module)
+
+    settings = SimpleNamespace(
+        embedding_provider="sentence-transformers",
+        sentence_transformer_model="sentence-model",
+        ollama_embed_model="nomic-embed-text",
+        ollama_base_url="http://localhost:11434",
+    )
+
+    fn = get_embedding_function(settings, provider=" Ollama ")
+
+    assert isinstance(fn, FakeOllamaEmbeddings)
+    assert captured["model"] == "nomic-embed-text"
+    assert captured["base_url"] == "http://localhost:11434"
