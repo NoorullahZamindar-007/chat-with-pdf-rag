@@ -224,3 +224,52 @@ def test_docs_from_retrieved_chunks_tolerates_non_dict_metadata():
     assert docs[0].page_content == "chunk text"
     assert docs[0].metadata == {"page_number": 2, "page": 2}
     assert docs[1].metadata == {"page_number": 3, "page": 3}
+
+
+def test_write_csv_failure_leaves_previous_file_intact(tmp_path, monkeypatch):
+    # A crash or failed write mid-CSV used to leave a partial
+    # eval_results.csv, and the next read saw truncated rows with no
+    # sign the run had failed; the write is atomic now, so a failure
+    # must leave the previous file untouched and no temp file behind.
+    from src.evaluation import _write_csv
+
+    output_file = tmp_path / "eval_results.csv"
+    previous = "question,generated_answer\nold question,old answer\n"
+    output_file.write_text(previous, encoding="utf-8")
+    rows = [
+        {
+            "question": "q1",
+            "generated_answer": "a1",
+            "reference_answer": "r1",
+            "expected_pages": [2],
+            "retrieved_pages": [2],
+            "retrieval_hit": True,
+            "notes": "",
+        },
+        {
+            "question": "q2",
+            "generated_answer": "a2",
+            "reference_answer": "r2",
+            "expected_pages": [9],
+            "retrieved_pages": [3],
+            "retrieval_hit": False,
+            "notes": "expected page not retrieved",
+        },
+    ]
+
+    original_writerow = csv.DictWriter.writerow
+    calls = {"n": 0}
+
+    def failing_writerow(self, row):
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise OSError("disk full")
+        return original_writerow(self, row)
+
+    monkeypatch.setattr(csv.DictWriter, "writerow", failing_writerow)
+
+    with pytest.raises(OSError, match="disk full"):
+        _write_csv(rows, output_file)
+
+    assert output_file.read_text(encoding="utf-8") == previous
+    assert list(tmp_path.glob(".eval-results-*.tmp")) == []

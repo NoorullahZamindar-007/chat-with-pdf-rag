@@ -1,5 +1,7 @@
 import csv
 import json
+import os
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -147,17 +149,39 @@ def _write_csv(rows: list[dict], output_file: Path) -> None:
         "retrieval_hit",
         "notes",
     ]
-    with output_file.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=fieldnames)
-        writer.writeheader()
-        for row in rows:
-            writer.writerow(
-                {
-                    **row,
-                    "expected_pages": json.dumps(row["expected_pages"]),
-                    "retrieved_pages": json.dumps(row["retrieved_pages"]),
-                }
-            )
+    # Write to a temp file in the same directory and rename it into
+    # place: a crash or failed write mid-CSV used to leave a partial
+    # eval_results.csv, and the next read saw truncated rows with no
+    # sign the run had failed. os.replace is atomic on the same
+    # filesystem, and the temp file is removed if anything fails so
+    # no junk accumulates.
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=output_file.parent,
+            prefix=".eval-results-",
+            suffix=".tmp",
+            mode="w",
+            newline="",
+            encoding="utf-8",
+            delete=False,
+        ) as file:
+            tmp_path = Path(file.name)
+            writer = csv.DictWriter(file, fieldnames=fieldnames)
+            writer.writeheader()
+            for row in rows:
+                writer.writerow(
+                    {
+                        **row,
+                        "expected_pages": json.dumps(row["expected_pages"]),
+                        "retrieved_pages": json.dumps(row["retrieved_pages"]),
+                    }
+                )
+        os.replace(tmp_path, output_file)
+    except BaseException:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def _metrics(rows: list[dict]) -> dict[str, float]:
