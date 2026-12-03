@@ -58,6 +58,12 @@ def document_collection_name(document_id: str, settings) -> str:
 
 
 def format_source_pages(pages: list[int]) -> str:
+    # A None list used to crash set(None) with a bare TypeError; the
+    # individual entries are already tolerated (None entries are
+    # dropped below), so reject a missing list with a clear error
+    # instead of the raw TypeError.
+    if pages is None:
+        raise ValueError("pages must not be None.")
     # Retrieval returns pages in relevance order with repeats (one per
     # matching chunk), so sort and dedupe for a readable citation list.
     # A None or non-int entry (from a JSON retriever, for example) used

@@ -248,3 +248,13 @@ def test_chunk_pages_adds_required_metadata(monkeypatch):
         "chunk_size": 50,
         "chunk_overlap": 5,
     }
+
+
+def test_chunk_pages_rejects_none_pages(monkeypatch):
+    install_fake_splitter(monkeypatch)
+    from src.chunker import chunk_pages
+
+    # A None pages list used to raise a bare TypeError ("'NoneType'
+    # object is not iterable") from the loop instead of a clear error.
+    with pytest.raises(ValueError, match="pages must not be None"):
+        chunk_pages(None)

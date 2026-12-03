@@ -79,6 +79,11 @@ def chunk_pages(
         raise ValueError("chunk_overlap must not be negative.")
     if chunk_overlap >= chunk_size:
         raise ValueError("chunk_overlap must be smaller than chunk_size.")
+    # A None pages list used to raise a bare TypeError ("'NoneType'
+    # object is not iterable") from the loop below; fail fast with a
+    # clear error like the chunk_size/overlap checks above.
+    if pages is None:
+        raise ValueError("pages must not be None.")
 
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=chunk_size,

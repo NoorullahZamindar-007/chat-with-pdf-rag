@@ -1,3 +1,5 @@
+import pytest
+
 from src.utils import ensure_directories, format_source_pages
 
 
@@ -42,3 +44,10 @@ def test_ensure_directories_accepts_multiple_paths(tmp_path):
 
     assert first.is_dir()
     assert second.is_dir()
+
+
+def test_format_source_pages_rejects_none():
+    # None entries inside the list are dropped, but a None list itself
+    # used to crash set(None) with a bare TypeError.
+    with pytest.raises(ValueError, match="pages must not be None"):
+        format_source_pages(None)
