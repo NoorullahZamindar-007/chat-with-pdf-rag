@@ -153,3 +153,16 @@ def test_retrieve_relevant_chunks_keeps_plain_dict_chunks(monkeypatch):
     assert results[2]["text"] == "no metadata chunk"
     assert results[2]["page_number"] is None
     assert results[2]["metadata"] == {}
+
+
+def test_retrieve_relevant_chunks_rejects_blank_collection_name(monkeypatch):
+    store = install_fake_store(monkeypatch)
+
+    # A blank name used to reach Chroma, which rejects it deep in the
+    # backend with a confusing error; fail here like the blank
+    # document_id check, before any backend call.
+    for bad_name in ("", "   "):
+        with pytest.raises(ValueError, match="collection_name must not be blank"):
+            retriever.retrieve_relevant_chunks("What is this?", bad_name, "doc-abc")
+
+    assert store.calls == []

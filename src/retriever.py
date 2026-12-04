@@ -27,6 +27,11 @@ def retrieve_relevant_chunks(
     # found" answer instead of a clear failure.
     if document_id is not None and not str(document_id).strip():
         raise ValueError("document_id must not be blank.")
+    # A blank collection name is the same mistake one level up: Chroma
+    # rejects it deep in the backend with a confusing error, so fail
+    # here like the document_id check above, before any backend call.
+    if not collection_name or not str(collection_name).strip():
+        raise ValueError("collection_name must not be blank.")
     logger.info("Retrieval started: collection=%s document_id=%s", collection_name, document_id)
     vector_store = get_vector_store(collection_name)
     metadata_filter = {"document_id": document_id}
