@@ -34,6 +34,9 @@ class _FakeStreamlit(types.ModuleType):
         self.session_state = _SessionState()
         self.calls = []
 
+    def set_page_config(self, *args, **kwargs):
+        self.calls.append(("set_page_config", args))
+
     def warning(self, *args, **kwargs):
         self.calls.append(("warning", args))
 
@@ -334,3 +337,38 @@ def test_render_retrieved_chunks_normalises_page_numbers():
     assert "**Chunk 3 | Page 5**" in headers
     assert "**Chunk 4 | Page unknown**" in headers
     assert "**Chunk 5 | Page 3**" in headers
+
+
+def test_main_reports_invalid_configuration_cleanly(monkeypatch):
+    """A typo'd .env value must show a clear error, not a traceback page.
+
+    get_settings() raises ValueError on a bad value (e.g. CHUNK_SIZE=abc
+    or an unknown provider); main() used to let it escape, so Streamlit
+    showed a raw traceback instead of naming the bad setting.
+    """
+    # Patch app.st directly: other test modules install their own fake
+    # streamlit first, so the app module may be bound to one without
+    # set_page_config.
+    calls = []
+
+    class _MainFakeStreamlit:
+        def set_page_config(self, *args, **kwargs):
+            calls.append(("set_page_config", args))
+
+        def error(self, *args, **kwargs):
+            calls.append(("error", args))
+
+    monkeypatch.setattr(app, "st", _MainFakeStreamlit())
+
+    def _bad_settings():
+        raise ValueError("CHUNK_SIZE must be positive, got -1.")
+
+    monkeypatch.setattr(app, "get_settings", _bad_settings)
+
+    app.main()  # must not raise
+
+    assert any(name == "set_page_config" for name, _ in calls)
+    errors = [args for name, args in calls if name == "error"]
+    assert len(errors) == 1
+    assert "Invalid configuration" in errors[0][0]
+    assert "CHUNK_SIZE must be positive" in errors[0][0]

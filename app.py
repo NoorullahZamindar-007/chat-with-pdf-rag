@@ -793,9 +793,17 @@ def handle_chat(settings) -> None:
 
 def main() -> None:
     st.set_page_config(page_title="Chat with PDF using RAG", layout="wide")
+    try:
+        settings = get_settings()
+    except ValueError as exc:
+        # A typo'd .env value (e.g. CHUNK_SIZE=abc or an unknown
+        # provider) otherwise died here with a raw traceback page and
+        # no hint about which setting was wrong; say so plainly and
+        # stop before touching any other UI.
+        st.error(f"Invalid configuration: {exc} Check .env and restart the app.")
+        return
     apply_custom_styles()
 
-    settings = get_settings()
     ensure_directories(settings.upload_dir, settings.processed_dir, settings.chroma_persist_dir)
     init_session_state()
 
