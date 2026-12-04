@@ -308,3 +308,21 @@ def test_validate_pdf_upload_rejects_non_pdf_magic_bytes():
             return b"%PDF-1.7..."
 
     pdf_loader.validate_pdf_upload(RealUpload(), max_size_mb=10)  # must not raise
+
+
+def test_extract_pdf_pages_reports_missing_file_cleanly(monkeypatch, tmp_path):
+    """A missing path must fail as "Could not open", not FileNotFoundError.
+
+    Hashing the file used to sit outside the open's try, so a missing
+    path escaped generate_document_id as a raw FileNotFoundError.
+    """
+    import src.pdf_loader as pdf_loader
+
+    class FakeFitz:
+        @staticmethod
+        def open(path):
+            raise AssertionError("a missing file must fail before any open")
+
+    monkeypatch.setattr(pdf_loader, "fitz", FakeFitz())
+    with pytest.raises(ValueError, match="Could not open this PDF"):
+        pdf_loader.extract_pdf_pages(str(tmp_path / "missing.pdf"))

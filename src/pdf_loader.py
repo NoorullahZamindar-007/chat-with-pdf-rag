@@ -170,10 +170,13 @@ def extract_pdf_pages(file_path: str, document_id: str | None = None) -> list[Pa
         raise RuntimeError("PyMuPDF is not installed. Run: pip install -r requirements.txt")
 
     path = Path(file_path)
-    if document_id is None:
-        document_id = generate_document_id(str(path))
-
     try:
+        # Hashing the file used to sit outside this try, so a missing
+        # path escaped generate_document_id as a raw FileNotFoundError
+        # instead of the clean "Could not open" error below — the same
+        # message a corrupt file gets, and the one the app reports.
+        if document_id is None:
+            document_id = generate_document_id(str(path))
         doc = fitz.open(str(path))
     except Exception as exc:
         raise ValueError("Could not open this PDF. The file may be corrupt.") from exc
