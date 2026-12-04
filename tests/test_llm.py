@@ -537,3 +537,22 @@ def test_get_llm_client_strips_whitespace_from_provider():
     ollama = get_llm_client(settings, provider=" Ollama ")
     assert ollama.provider == "ollama"
     assert ollama.model == "llama3.1"
+
+
+def test_compat_llm_invoke_rejects_empty_message_list():
+    """A None/empty message list must fail fast, not crash or bill an empty call.
+
+    None used to crash "\\n\\n".join with a bare TypeError, and an empty
+    list silently sent an empty prompt to the LLM instead of failing
+    like answer_question does for a blank question.
+    """
+    from src.llm import _CompatLLM
+
+    class _FakeClient:
+        def generate(self, prompt):
+            raise AssertionError("the LLM must not be called with no prompt")
+
+    llm = _CompatLLM(_FakeClient())
+    for bad in (None, []):
+        with pytest.raises(ValueError, match="messages must not be empty"):
+            llm.invoke(bad)

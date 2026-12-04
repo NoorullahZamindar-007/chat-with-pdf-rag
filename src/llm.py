@@ -57,6 +57,13 @@ class _CompatLLM:
         self.client = client
 
     def invoke(self, messages: list[Any]) -> _LLMResponse:
+        # A None message list used to crash "\n\n".join with a bare
+        # TypeError, and an empty one silently sent an empty prompt to
+        # the LLM and billed an empty call; there is no prompt to
+        # build, so fail fast like answer_question does for a blank
+        # question.
+        if not messages:
+            raise ValueError("messages must not be empty.")
         prompt = "\n\n".join(_message_text(message) for message in messages)
         return _LLMResponse(content=self.client.generate(prompt))
 
