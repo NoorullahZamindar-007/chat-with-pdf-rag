@@ -68,9 +68,14 @@ def format_source_pages(pages: list[int]) -> str:
     # matching chunk), so sort and dedupe for a readable citation list.
     # A None or non-int entry (from a JSON retriever, for example) used
     # to crash sorted() with TypeError; drop it instead of losing the
-    # whole citation list.
+    # whole citation list. A negative entry is not a page either: the
+    # rest of the pipeline (_source_page, _display_page, _unique_ints)
+    # already rejects negatives, but this list kept them and cited
+    # "page -1" to the user.
     unique_pages = sorted(
-        page for page in set(pages) if isinstance(page, int) and not isinstance(page, bool)
+        page
+        for page in set(pages)
+        if isinstance(page, int) and not isinstance(page, bool) and page >= 0
     )
     if not unique_pages:
         return "No source pages"

@@ -46,6 +46,14 @@ def test_ensure_directories_accepts_multiple_paths(tmp_path):
     assert second.is_dir()
 
 
+def test_format_source_pages_drops_negative_pages():
+    # The rest of the pipeline (_source_page, _display_page,
+    # _unique_ints) already rejects negative values as not-a-page,
+    # but this list kept them and cited "page -1" to the user.
+    assert format_source_pages([3, -1, 2]) == "pages 2, 3"
+    assert format_source_pages([-5]) == "No source pages"
+
+
 def test_format_source_pages_rejects_none():
     # None entries inside the list are dropped, but a None list itself
     # used to crash set(None) with a bare TypeError.
