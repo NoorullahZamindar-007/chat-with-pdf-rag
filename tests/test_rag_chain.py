@@ -32,6 +32,15 @@ def test_build_context_includes_page_numbers():
     assert "Refunds take 30 days." in context
 
 
+def test_build_context_and_final_answer_reject_none_documents():
+    # A None documents list used to crash the loop/comprehension with
+    # a bare TypeError; fail fast like chunk_pages does for None pages.
+    with pytest.raises(ValueError, match="documents must not be None"):
+        build_context(None)
+    with pytest.raises(ValueError, match="documents must not be None"):
+        format_final_answer("Some answer", None)
+
+
 def test_build_context_and_final_answer_tolerate_none_metadata():
     chunk = SimpleNamespace(page_content="Refunds take 30 days.", metadata=None)
 

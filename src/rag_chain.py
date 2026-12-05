@@ -38,6 +38,12 @@ def _metadata(doc: Any) -> dict:
 
 def build_context(documents: list[Any]) -> str:
     """Format retrieved chunks with their page numbers for the LLM."""
+    # A None list used to crash the loop below with a bare TypeError;
+    # fail fast with a clear error like chunk_pages does for a None
+    # pages list. (answer_question still returns the fallback for an
+    # empty/missing list; this guard is for direct callers.)
+    if documents is None:
+        raise ValueError("documents must not be None.")
     blocks = []
     for doc in documents:
         # Plain-dict chunks (from a JSON retriever) carry their text
@@ -117,6 +123,10 @@ def format_final_answer(answer: str, documents: list[Any]) -> dict:
         text = answer.strip()
     else:
         text = str(answer).strip()
+    # Same None-list guard as build_context above: a None documents
+    # list used to crash the comprehension below with a bare TypeError.
+    if documents is None:
+        raise ValueError("documents must not be None.")
     pages = sorted(
         {
             page_number
