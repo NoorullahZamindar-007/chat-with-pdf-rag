@@ -457,3 +457,24 @@ def test_get_embedding_function_strips_whitespace_from_provider(monkeypatch):
     assert isinstance(fn, FakeOllamaEmbeddings)
     assert captured["model"] == "nomic-embed-text"
     assert captured["base_url"] == "http://localhost:11434"
+
+
+def test_vector_store_rejects_blank_collection_name():
+    # A blank name used to fail deep in Chroma (or, with Chroma
+    # uninstalled, escape as the missing-dependency error); it must
+    # fail here, before any backend call, so this test needs no Chroma.
+    from src.vector_store import (
+        add_chunks_to_vector_store,
+        delete_collection,
+        get_vector_store,
+    )
+
+    for blank in ("", "   "):
+        with pytest.raises(ValueError, match="collection_name must not be blank"):
+            get_vector_store(blank)
+        with pytest.raises(ValueError, match="collection_name must not be blank"):
+            delete_collection(blank)
+        with pytest.raises(ValueError, match="collection_name must not be blank"):
+            add_chunks_to_vector_store(
+                [SimpleNamespace(text="hello", metadata={})], blank
+            )

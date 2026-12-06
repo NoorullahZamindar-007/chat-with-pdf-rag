@@ -44,6 +44,14 @@ def get_vector_store(
     persist_directory: str | Path | None = None,
 ):
     """Open a local persistent Chroma collection."""
+    # A blank collection name used to fail deep in Chroma with a
+    # confusing backend error (or, with Chroma uninstalled, escape as
+    # the missing-dependency error below); fail here like the retriever
+    # already does, before any backend call. This also guards
+    # add_chunks_to_vector_store and delete_collection, which open the
+    # collection through here.
+    if not collection_name or not str(collection_name).strip():
+        raise ValueError("collection_name must not be blank.")
     try:
         from langchain_chroma import Chroma
     except ImportError as exc:
