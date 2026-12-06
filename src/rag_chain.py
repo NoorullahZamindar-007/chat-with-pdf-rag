@@ -73,6 +73,12 @@ def build_context(documents: list[Any]) -> str:
 
 def build_prompt(question: str, documents: list[Any]) -> str:
     """Create the exact RAG prompt sent to the LLM."""
+    # answer_question already rejects a blank question, but a direct
+    # caller could still send "Question: None" (or an empty question)
+    # to the LLM and bill a call that cannot be answered; fail fast
+    # here too, with the same message.
+    if not question or not question.strip():
+        raise ValueError("The question must not be empty.")
     return f"{SYSTEM_PROMPT}\n\nPDF context:\n{build_context(documents)}\n\nQuestion: {question}"
 
 

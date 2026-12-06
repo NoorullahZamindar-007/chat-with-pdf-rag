@@ -41,6 +41,16 @@ def test_build_context_and_final_answer_reject_none_documents():
         format_final_answer("Some answer", None)
 
 
+def test_build_prompt_rejects_blank_question():
+    # A blank question used to reach the LLM as "Question: " (or
+    # "Question: None") and bill a call that cannot be answered;
+    # answer_question already rejects it, so the prompt builder does
+    # too, for direct callers.
+    for blank in ("", "   ", None):
+        with pytest.raises(ValueError, match="The question must not be empty"):
+            build_prompt(blank, [doc("Refunds take 30 days.", 2)])
+
+
 def test_build_context_and_final_answer_tolerate_none_metadata():
     chunk = SimpleNamespace(page_content="Refunds take 30 days.", metadata=None)
 
