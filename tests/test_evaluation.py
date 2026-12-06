@@ -82,6 +82,16 @@ def test_load_qa_file_rejects_empty_file(tmp_path):
         _load_qa_file(str(qa_file))
 
 
+def test_load_qa_file_rejects_unreadable_file(tmp_path):
+    from src.evaluation import _load_qa_file
+
+    # A directory passes the exists check and then escaped path.open
+    # as a raw IsADirectoryError; it must fail as a problem with the
+    # QA file itself, naming the path.
+    with pytest.raises(ValueError, match="Could not read evaluation QA file"):
+        _load_qa_file(str(tmp_path))
+
+
 def test_load_qa_file_rejects_non_string_reference_answer(tmp_path):
     from src.evaluation import _load_qa_file
 

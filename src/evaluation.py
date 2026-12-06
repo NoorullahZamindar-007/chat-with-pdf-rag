@@ -27,7 +27,15 @@ def _load_qa_file(qa_file: str) -> list[dict[str, Any]]:
     # utf-8-sig strips a leading BOM: QA files saved by Excel/Windows
     # editors often start with one, and plain utf-8 leaves \ufeff on
     # line 1 so json.loads fails with "Invalid JSON on line 1".
-    with path.open("r", encoding="utf-8-sig") as file:
+    # A directory (or an unreadable file) passes the exists check and
+    # then escaped path.open as a raw OSError; report it as a problem
+    # with the QA file itself, naming the path, like the missing-file
+    # error above.
+    try:
+        file = path.open("r", encoding="utf-8-sig")
+    except OSError as exc:
+        raise ValueError(f"Could not read evaluation QA file: {qa_file}") from exc
+    with file:
         for line_number, line in enumerate(file, start=1):
             line = line.strip()
             if not line:
