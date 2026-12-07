@@ -84,6 +84,17 @@ def test_retrieve_relevant_chunks_rejects_blank_document_id(monkeypatch):
     assert store.calls == []
 
 
+def test_retrieve_relevant_chunks_rejects_none_document_id(monkeypatch):
+    store = install_fake_store(monkeypatch)
+
+    # None used to reach Chroma as filter={"document_id": None} and
+    # fail deep in the backend with a confusing where-clause error.
+    with pytest.raises(ValueError, match="document_id must not be None"):
+        retriever.retrieve_relevant_chunks("What is this?", "pdf_docs", None)
+
+    assert store.calls == []
+
+
 def test_retrieve_documents_without_document_id_searches_whole_store(monkeypatch):
     store = _SearchStore()
 

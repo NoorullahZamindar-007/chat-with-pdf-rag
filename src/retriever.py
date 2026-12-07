@@ -25,7 +25,14 @@ def retrieve_relevant_chunks(
     # A blank document_id used to filter on an empty id, match nothing
     # and return [] with no error — the user got the generic "not
     # found" answer instead of a clear failure.
-    if document_id is not None and not str(document_id).strip():
+    # None is worse: it reached Chroma as filter={"document_id": None}
+    # and failed deep in the backend with "Expected where value to be
+    # a str, int, float, or operator expression, got None". This path
+    # retrieves chunks for one PDF, so a missing id is a caller error,
+    # unlike retrieve_documents where None means "search everything".
+    if document_id is None:
+        raise ValueError("document_id must not be None.")
+    if not str(document_id).strip():
         raise ValueError("document_id must not be blank.")
     # A blank collection name is the same mistake one level up: Chroma
     # rejects it deep in the backend with a confusing error, so fail
