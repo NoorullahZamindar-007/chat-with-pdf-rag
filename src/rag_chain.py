@@ -152,6 +152,11 @@ def answer_question(question: str, documents: list[Any], llm) -> dict:
     """Ask the LLM to answer only from retrieved PDF chunks."""
     if not question or not question.strip():
         raise ValueError("The question must not be empty.")
+    # A missing LLM used to fail deep in the call as a bare
+    # AttributeError ("'NoneType' object has no attribute 'invoke'") —
+    # the same caller mistake as a blank question, so fail the same way.
+    if llm is None:
+        raise ValueError("llm must not be None.")
     if not documents:
         return {"answer": FALLBACK_ANSWER, "source_pages": []}
 

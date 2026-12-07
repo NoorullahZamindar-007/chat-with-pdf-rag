@@ -132,6 +132,15 @@ def test_answer_question_rejects_blank_question():
     assert llm.messages is None
 
 
+def test_answer_question_rejects_none_llm():
+    documents = [doc("Refunds take 30 days.", 2)]
+
+    # A missing LLM used to fail deep in the call as a bare
+    # AttributeError ("'NoneType' object has no attribute 'invoke'").
+    with pytest.raises(ValueError, match="llm must not be None"):
+        answer_question("What is the refund period?", documents, None)
+
+
 def test_answer_question_without_context_returns_fallback():
     result = answer_question("What is the policy?", [], FakeLLM("ignored"))
 
