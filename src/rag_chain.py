@@ -76,8 +76,10 @@ def build_prompt(question: str, documents: list[Any]) -> str:
     # answer_question already rejects a blank question, but a direct
     # caller could still send "Question: None" (or an empty question)
     # to the LLM and bill a call that cannot be answered; fail fast
-    # here too, with the same message.
-    if not question or not question.strip():
+    # here too, with the same message. A non-string question is
+    # truthy, so it passed the blank check and crashed on .strip()
+    # with a bare AttributeError instead.
+    if not isinstance(question, str) or not question.strip():
         raise ValueError("The question must not be empty.")
     return f"{SYSTEM_PROMPT}\n\nPDF context:\n{build_context(documents)}\n\nQuestion: {question}"
 
@@ -150,7 +152,9 @@ def format_final_answer(answer: str, documents: list[Any]) -> dict:
 
 def answer_question(question: str, documents: list[Any], llm) -> dict:
     """Ask the LLM to answer only from retrieved PDF chunks."""
-    if not question or not question.strip():
+    # A non-string question (e.g. 123) is truthy, so it passed the
+    # blank check and crashed on .strip() with a bare AttributeError.
+    if not isinstance(question, str) or not question.strip():
         raise ValueError("The question must not be empty.")
     # A missing LLM used to fail deep in the call as a bare
     # AttributeError ("'NoneType' object has no attribute 'invoke'") —

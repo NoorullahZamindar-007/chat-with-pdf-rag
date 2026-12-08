@@ -46,7 +46,7 @@ def test_build_prompt_rejects_blank_question():
     # "Question: None") and bill a call that cannot be answered;
     # answer_question already rejects it, so the prompt builder does
     # too, for direct callers.
-    for blank in ("", "   ", None):
+    for blank in ("", "   ", None, 123):
         with pytest.raises(ValueError, match="The question must not be empty"):
             build_prompt(blank, [doc("Refunds take 30 days.", 2)])
 
@@ -128,6 +128,18 @@ def test_answer_question_rejects_blank_question():
     for blank in ("", "   ", "\n\t "):
         with pytest.raises(ValueError, match="empty"):
             answer_question(blank, documents, llm)
+
+    assert llm.messages is None
+
+
+def test_answer_question_rejects_non_string_question():
+    llm = FakeLLM("ignored")
+    documents = [doc("Refunds take 30 days.", 2)]
+
+    # A non-string question is truthy, so it used to pass the blank
+    # check and crash on .strip() with a bare AttributeError.
+    with pytest.raises(ValueError, match="empty"):
+        answer_question(123, documents, llm)
 
     assert llm.messages is None
 

@@ -18,7 +18,10 @@ def retrieve_relevant_chunks(
     top_k: int = 5,
 ) -> list[dict]:
     """Retrieve top matching chunks for one PDF document."""
-    if not question or not question.strip():
+    # A non-string question (e.g. 123) is truthy, so it passed the
+    # blank check above and then crashed on .strip() with a bare
+    # AttributeError; reject it with the same clear error.
+    if not isinstance(question, str) or not question.strip():
         raise ValueError("question must not be blank.")
     if top_k <= 0:
         raise ValueError(f"top_k must be positive, got {top_k}.")
@@ -113,7 +116,7 @@ def retrieve_documents(
     # wasted an embedding call and failed deep in the vector store, and
     # k=0 was silently swallowed by the `k or settings.top_k` fallback
     # instead of erroring like top_k=0 does above.
-    if not question or not question.strip():
+    if not isinstance(question, str) or not question.strip():
         raise ValueError("question must not be blank.")
     if k is not None and k <= 0:
         raise ValueError(f"k must be positive, got {k}.")
@@ -124,6 +127,12 @@ def retrieve_documents(
     # everything".
     if document_id is not None and not str(document_id).strip():
         raise ValueError("document_id must not be blank.")
+    # A missing store used to fail deep in similarity_search with a
+    # bare AttributeError ("'NoneType' object has no attribute
+    # 'similarity_search'") — the same caller mistake as a blank
+    # question, so fail the same way, before any backend call.
+    if vector_store is None:
+        raise ValueError("vector_store must not be None.")
     settings = get_settings()
     logger.info("Retrieval started")
     try:

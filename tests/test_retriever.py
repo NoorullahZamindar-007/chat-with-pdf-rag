@@ -43,6 +43,15 @@ def test_retrieve_relevant_chunks_rejects_blank_question(monkeypatch):
         retriever.retrieve_relevant_chunks("   ", "pdf_docs", "doc-abc")
 
 
+def test_retrieve_relevant_chunks_rejects_non_string_question(monkeypatch):
+    install_fake_store(monkeypatch)
+
+    # A non-string question is truthy, so it used to pass the blank
+    # check and crash on .strip() with a bare AttributeError.
+    with pytest.raises(ValueError, match="question"):
+        retriever.retrieve_relevant_chunks(123, "pdf_docs", "doc-abc")
+
+
 def test_retrieve_relevant_chunks_rejects_non_positive_top_k(monkeypatch):
     store = install_fake_store(monkeypatch)
 
@@ -70,6 +79,25 @@ def test_retrieve_documents_passes_document_filter(monkeypatch):
 
     assert docs[0].page_content == "chunk text"
     assert store.calls[0][2] == {"document_id": "doc-abc"}
+
+
+def test_retrieve_documents_rejects_none_vector_store():
+    # A None store used to fail deep in similarity_search with a bare
+    # AttributeError ("'NoneType' object has no attribute
+    # 'similarity_search'").
+    with pytest.raises(ValueError, match="vector_store must not be None"):
+        retriever.retrieve_documents(None, "What is this?")
+
+
+def test_retrieve_documents_rejects_non_string_question():
+    store = _SearchStore()
+
+    # A non-string question is truthy, so it used to pass the blank
+    # check and crash on .strip() with a bare AttributeError.
+    with pytest.raises(ValueError, match="question"):
+        retriever.retrieve_documents(store, 123)
+
+    assert store.calls == []
 
 
 def test_retrieve_relevant_chunks_rejects_blank_document_id(monkeypatch):
