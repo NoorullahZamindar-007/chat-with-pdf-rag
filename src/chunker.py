@@ -52,12 +52,17 @@ def _page_number(page: Any) -> int:
         # should fall back to page 0 like any other unparseable value.
         return 0
     try:
-        return int(float(raw))
+        number = int(float(raw))
     except (TypeError, ValueError, OverflowError):
         # int(float("inf")) raises OverflowError, not ValueError: a
         # non-finite page number must fall back to page 0 like any
         # other unparseable value, not crash chunking.
         return 0
+    # A negative page number is not a page either: downstream citation
+    # helpers all reject negatives, so the chunk would be indexed but
+    # never citable and its page silently lost. Fall back to page 0
+    # like any other unparseable value.
+    return number if number >= 0 else 0
 
 
 def chunk_pages(

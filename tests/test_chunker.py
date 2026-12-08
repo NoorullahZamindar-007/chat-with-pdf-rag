@@ -149,6 +149,23 @@ def test_chunk_pages_tolerates_non_int_page_numbers(monkeypatch):
     assert [chunk.page_number for chunk in chunks] == [3, 4, 0]
 
 
+def test_chunk_pages_treats_negative_page_number_as_unknown(monkeypatch):
+    install_fake_splitter(monkeypatch)
+    from src.chunker import chunk_pages
+
+    # Downstream citation helpers all reject negative pages, so a
+    # chunk stored with page -2 was indexed but never citable and its
+    # page was silently lost; fall back to page 0 like other
+    # unparseable values.
+    chunks = chunk_pages(
+        [page("first page", page_number=-2)],
+        chunk_size=50,
+        chunk_overlap=5,
+    )
+
+    assert [chunk.page_number for chunk in chunks] == [0]
+
+
 def test_chunk_pages_treats_boolean_page_number_as_unknown(monkeypatch):
     install_fake_splitter(monkeypatch)
     from src.chunker import chunk_pages
