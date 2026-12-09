@@ -25,6 +25,15 @@ class LLMClient:
     timeout: int = 60
 
     def generate(self, prompt: str) -> str:
+        # A blank prompt (from generate_answer("") or an invoke()
+        # whose messages are all empty) used to be sent to the
+        # provider and billed as an API call that cannot be answered;
+        # there is no prompt to answer, so fail fast like
+        # _CompatLLM.invoke does for an empty message list. A
+        # non-string prompt is truthy, so it passed any blank check
+        # and reached the provider as a JSON value it rejects.
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("prompt must not be empty.")
         if self.provider == "groq":
             return _generate_with_groq(self, prompt)
         if self.provider == "ollama":

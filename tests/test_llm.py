@@ -556,3 +556,42 @@ def test_compat_llm_invoke_rejects_empty_message_list():
     for bad in (None, []):
         with pytest.raises(ValueError, match="messages must not be empty"):
             llm.invoke(bad)
+
+
+def test_llm_client_generate_rejects_blank_prompt():
+    """A blank prompt must fail fast, not be sent to the provider and billed.
+
+    generate_answer("") — or an invoke() whose messages are all empty —
+    used to send an empty prompt to Groq/Ollama, billing an API call
+    that cannot be answered. A non-string prompt is truthy, so it
+    passed any blank check and reached the provider as a JSON value.
+    """
+    from src.llm import LLMClient
+
+    client = LLMClient(
+        provider="groq",
+        model="llama-3.1-8b-instant",
+        base_url="https://example.invalid",
+    )
+    for bad in (None, "", "   ", 123):
+        with pytest.raises(ValueError, match="prompt must not be empty"):
+            client.generate(bad)
+
+
+def test_compat_llm_invoke_rejects_all_empty_messages():
+    """An invoke() whose messages are all empty must fail, not bill an empty call.
+
+    The empty-list check above does not cover messages with empty
+    content: joining them produced a blank prompt that the client
+    sent to the provider.
+    """
+    from src.llm import LLMClient, _CompatLLM
+
+    client = LLMClient(
+        provider="groq",
+        model="llama-3.1-8b-instant",
+        base_url="https://example.invalid",
+    )
+    llm = _CompatLLM(client)
+    with pytest.raises(ValueError, match="prompt must not be empty"):
+        llm.invoke([SimpleNamespace(content=None), SimpleNamespace(content="  ")])
