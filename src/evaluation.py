@@ -214,11 +214,16 @@ def run_basic_evaluation(collection_name: str, document_id: str, qa_file: str) -
             raise RuntimeError("Evaluation needs rag_chain dependencies installed.") from exc
         answer_question = imported_answer_question
 
+    # Load the QA file before building the LLM client: a missing or
+    # malformed file used to surface only after get_llm raised (e.g.
+    # MissingApiKeyError with no Groq key), so the user fixed
+    # credentials first and only then learned the file was bad.
+    examples = _load_qa_file(qa_file)
     settings = get_settings()
     llm = get_llm(settings)
     rows: list[dict] = []
 
-    for item in _load_qa_file(qa_file):
+    for item in examples:
         expected_pages = _unique_ints(item.get("expected_pages", []))
         retrieved = retrieve_relevant_chunks(
             item["question"],

@@ -283,3 +283,19 @@ def test_write_csv_failure_leaves_previous_file_intact(tmp_path, monkeypatch):
 
     assert output_file.read_text(encoding="utf-8") == previous
     assert list(tmp_path.glob(".eval-results-*.tmp")) == []
+
+
+def test_run_basic_evaluation_reports_bad_qa_file_before_llm_setup(monkeypatch):
+    # A missing QA file used to surface only after get_llm raised
+    # (e.g. MissingApiKeyError with no Groq key), so the user fixed
+    # credentials first and only then learned the file was bad; the
+    # file is loaded first now, so its error wins.
+    from src import evaluation
+
+    def failing_get_llm(settings):
+        raise RuntimeError("LLM client could not be built")
+
+    monkeypatch.setattr(evaluation, "get_llm", failing_get_llm)
+
+    with pytest.raises(FileNotFoundError, match="does not exist"):
+        evaluation.run_basic_evaluation("pdf_docs", "doc-123", "no-such-qa-file.jsonl")
