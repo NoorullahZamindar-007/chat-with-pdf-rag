@@ -90,12 +90,12 @@ class _CompatLLM:
         self.client = client
 
     def invoke(self, messages: list[Any]) -> _LLMResponse:
-        # A None message list used to crash "\n\n".join with a bare
-        # TypeError, and an empty one silently sent an empty prompt to
-        # the LLM and billed an empty call; there is no prompt to
-        # build, so fail fast like answer_question does for a blank
-        # question.
-        if not messages:
+        # A bare string is iterable, so invoke("hello") used to join its
+        # characters into "h\n\ne\n\nl..." and send that garbage prompt
+        # to the LLM as a billed call; a string is not a message list.
+        # (A plain string *inside* the list stays valid — _message_text
+        # renders it as one block, see the test above.)
+        if isinstance(messages, (str, bytes)) or not messages:
             raise ValueError("messages must not be empty.")
         prompt = "\n\n".join(_message_text(message) for message in messages)
         return _LLMResponse(content=self.client.generate(prompt))

@@ -558,6 +558,25 @@ def test_compat_llm_invoke_rejects_empty_message_list():
             llm.invoke(bad)
 
 
+def test_compat_llm_invoke_rejects_bare_string_messages():
+    """invoke("hello") must fail, not join the string's characters into a prompt.
+
+    A bare string is iterable, so it used to reach generate() as
+    "h\\n\\ne\\n\\nl..." — a garbage prompt billed as a real call.
+    A plain string *inside* the list stays valid (see the test above).
+    """
+    from src.llm import _CompatLLM
+
+    class _FakeClient:
+        def generate(self, prompt):
+            raise AssertionError("the LLM must not be called with a garbage prompt")
+
+    llm = _CompatLLM(_FakeClient())
+    for bad in ("hello", b"hello"):
+        with pytest.raises(ValueError, match="messages must not be empty"):
+            llm.invoke(bad)
+
+
 def test_llm_client_generate_rejects_blank_prompt():
     """A blank prompt must fail fast, not be sent to the provider and billed.
 
