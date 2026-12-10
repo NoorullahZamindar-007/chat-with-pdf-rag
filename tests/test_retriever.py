@@ -61,6 +61,19 @@ def test_retrieve_relevant_chunks_rejects_non_positive_top_k(monkeypatch):
     assert store.calls == []
 
 
+def test_retrieve_relevant_chunks_rejects_non_integer_top_k(monkeypatch):
+    store = install_fake_store(monkeypatch)
+
+    # A string top_k used to raise a bare TypeError from the comparison,
+    # and a float passed straight through to Chroma, which expects an
+    # int count; both fail here now, before any backend call.
+    for bad in ("5", 5.5, True, None):
+        with pytest.raises(ValueError, match="top_k"):
+            retriever.retrieve_relevant_chunks("What is this?", "pdf_docs", "doc-abc", top_k=bad)
+
+    assert store.calls == []
+
+
 class _SearchStore:
     """Fake store recording the filter passed to similarity_search."""
 
@@ -96,6 +109,19 @@ def test_retrieve_documents_rejects_non_string_question():
     # check and crash on .strip() with a bare AttributeError.
     with pytest.raises(ValueError, match="question"):
         retriever.retrieve_documents(store, 123)
+
+    assert store.calls == []
+
+
+def test_retrieve_documents_rejects_non_integer_k():
+    store = _SearchStore()
+
+    # Same non-integer hole as top_k above: a string k raised a bare
+    # TypeError from the comparison, and a float passed through to the
+    # vector store, which expects an int count.
+    for bad in ("3", 2.5, True, 0):
+        with pytest.raises(ValueError, match="k must be a positive integer"):
+            retriever.retrieve_documents(store, "What is this?", k=bad)
 
     assert store.calls == []
 

@@ -23,8 +23,12 @@ def retrieve_relevant_chunks(
     # AttributeError; reject it with the same clear error.
     if not isinstance(question, str) or not question.strip():
         raise ValueError("question must not be blank.")
-    if top_k <= 0:
-        raise ValueError(f"top_k must be positive, got {top_k}.")
+    # A string top_k used to raise a bare TypeError from the comparison
+    # below, and a float (5.5) passed straight through to Chroma, which
+    # expects an int count; reject both here like the other bad values.
+    # A bool is not a count either (True is int 1).
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k <= 0:
+        raise ValueError(f"top_k must be a positive integer, got {top_k!r}.")
     # A blank document_id used to filter on an empty id, match nothing
     # and return [] with no error — the user got the generic "not
     # found" answer instead of a clear failure.
@@ -118,8 +122,11 @@ def retrieve_documents(
     # instead of erroring like top_k=0 does above.
     if not isinstance(question, str) or not question.strip():
         raise ValueError("question must not be blank.")
-    if k is not None and k <= 0:
-        raise ValueError(f"k must be positive, got {k}.")
+    # Same non-integer hole as top_k above: a string k raised a bare
+    # TypeError from the comparison, and a float passed through to the
+    # vector store, which expects an int count.
+    if k is not None and (isinstance(k, bool) or not isinstance(k, int) or k <= 0):
+        raise ValueError(f"k must be a positive integer, got {k!r}.")
     # A blank document_id is falsy, so the filter below became None
     # and the helper silently searched the whole collection — chunks
     # from other PDFs leaking into the answer, defeating the scoping
