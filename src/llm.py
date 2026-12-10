@@ -1,5 +1,6 @@
 import http.client
 import json
+import math
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -23,6 +24,29 @@ class LLMClient:
     api_key: str = ""
     max_tokens: int = 800
     timeout: int = 60
+
+    def __post_init__(self):
+        # get_llm_client passes validated settings, but a direct caller
+        # can construct LLMClient(max_tokens=0) or timeout=-1 and only
+        # learn about it later as a confusing provider error; fail fast
+        # here like the config validation does at startup. A bool is not
+        # a limit (True is int 1), and a NaN timeout would hang or fail
+        # inside the request instead of here.
+        if (
+            isinstance(self.max_tokens, bool)
+            or not isinstance(self.max_tokens, int)
+            or self.max_tokens <= 0
+        ):
+            raise ValueError(
+                f"max_tokens must be a positive integer, got {self.max_tokens!r}."
+            )
+        if (
+            isinstance(self.timeout, bool)
+            or not isinstance(self.timeout, (int, float))
+            or not math.isfinite(self.timeout)
+            or self.timeout <= 0
+        ):
+            raise ValueError(f"timeout must be a positive number, got {self.timeout!r}.")
 
     def generate(self, prompt: str) -> str:
         # A blank prompt (from generate_answer("") or an invoke()

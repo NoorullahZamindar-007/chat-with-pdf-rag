@@ -595,3 +595,33 @@ def test_compat_llm_invoke_rejects_all_empty_messages():
     llm = _CompatLLM(client)
     with pytest.raises(ValueError, match="prompt must not be empty"):
         llm.invoke([SimpleNamespace(content=None), SimpleNamespace(content="  ")])
+
+
+def test_llm_client_rejects_non_positive_limits():
+    """A client built with max_tokens=0 or a negative timeout must fail fast.
+
+    get_llm_client passes validated settings, but a direct caller
+    could construct LLMClient(max_tokens=0) or timeout=-1 and only
+    learn about it later as a confusing provider error.
+    """
+    from src.llm import LLMClient
+
+    for kwargs in (
+        {"max_tokens": 0},
+        {"max_tokens": -5},
+        {"max_tokens": 800.5},
+        {"max_tokens": "800"},
+        {"max_tokens": True},
+        {"timeout": 0},
+        {"timeout": -1},
+        {"timeout": float("nan")},
+        {"timeout": "60"},
+        {"timeout": True},
+    ):
+        with pytest.raises(ValueError):
+            LLMClient(
+                provider="groq",
+                model="llama-3.1-8b-instant",
+                base_url="https://example.invalid",
+                **kwargs,
+            )
