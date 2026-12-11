@@ -103,6 +103,35 @@ def test_get_embedding_function_rejects_unknown_provider():
         get_embedding_function(settings)
 
 
+def test_get_embedding_function_rejects_non_string_provider():
+    from src.embeddings import get_embedding_function
+
+    settings = SimpleNamespace(embedding_provider="sentence-transformers")
+
+    with pytest.raises(ValueError, match="Unsupported embedding provider"):
+        get_embedding_function(settings, provider=123)
+    with pytest.raises(ValueError, match="Unsupported embedding provider"):
+        get_embedding_function(SimpleNamespace(embedding_provider=None))
+
+
+def test_collection_name_for_hash_rejects_missing_hash():
+    from src.vector_store import collection_name_for_hash
+
+    with pytest.raises(ValueError, match="file_hash must be a non-empty string"):
+        collection_name_for_hash(None)
+    with pytest.raises(ValueError, match="file_hash must be a non-empty string"):
+        collection_name_for_hash(123)
+    with pytest.raises(ValueError, match="file_hash must be a non-empty string"):
+        collection_name_for_hash("   ")
+
+
+def test_collection_name_for_hash_uses_first_16_chars():
+    from src.vector_store import collection_name_for_hash
+
+    assert collection_name_for_hash("abcdef0123456789abcdef") == "pdf_abcdef0123456789"
+    assert collection_name_for_hash("abc") == "pdf_abc"
+
+
 def test_add_chunks_to_vector_store_skips_duplicate_ids(monkeypatch):
     from src import vector_store
 

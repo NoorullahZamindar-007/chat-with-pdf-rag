@@ -11,7 +11,15 @@ def get_embedding_function(settings: Settings | None = None, provider: str | Non
     # Config values are stripped at load, but a direct caller can pass
     # " ollama " (pasted, like .env values): without the strip it fell
     # through to "Unsupported embedding provider" instead of matching.
-    selected = (provider or settings.embedding_provider).strip().lower().replace("_", "-")
+    # A non-string provider (an int from a config dict, or a settings
+    # value that never loaded) used to crash .strip() with a bare
+    # AttributeError instead of that clear error; reject it the same way.
+    raw_provider = provider or settings.embedding_provider
+    if not isinstance(raw_provider, str):
+        raise ValueError(
+            "Unsupported embedding provider. Use 'sentence-transformers', 'huggingface' or 'ollama'."
+        )
+    selected = raw_provider.strip().lower().replace("_", "-")
 
     if selected in {"sentence-transformers", "huggingface"}:
         try: 

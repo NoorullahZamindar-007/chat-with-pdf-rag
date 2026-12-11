@@ -31,7 +31,13 @@ logger = get_logger(__name__)
 
 def collection_name_for_hash(file_hash: str, embedding_key: str = "") -> str:
     """Create a stable Chroma collection name from a PDF hash."""
-    name = f"pdf_{file_hash[:16]}"
+    # A None or non-string hash used to crash on the slice below with
+    # a bare TypeError, and an empty hash produced the degenerate name
+    # "pdf_"; a hash is the collection's identity, so require a real
+    # one like the retriever requires a real document_id.
+    if not isinstance(file_hash, str) or not file_hash.strip():
+        raise ValueError("file_hash must be a non-empty string.")
+    name = f"pdf_{file_hash.strip()[:16]}"
     if not embedding_key:
         return name
     suffix = hashlib.sha1(embedding_key.encode("utf-8")).hexdigest()[:8]

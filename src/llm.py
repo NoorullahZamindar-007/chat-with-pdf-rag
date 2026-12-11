@@ -107,7 +107,13 @@ def get_llm_client(settings: Settings | None = None, provider: str | None = None
     # Config values are stripped at load, but a direct caller can pass
     # " groq " (pasted, like .env values): without the strip it fell
     # through to "Unsupported LLM provider" instead of matching.
-    selected = (provider or settings.llm_provider).strip().lower()
+    # A non-string provider (an int from a config dict, or a settings
+    # value that never loaded) used to crash .strip() with a bare
+    # AttributeError instead of that clear error; reject it the same way.
+    raw_provider = provider or settings.llm_provider
+    if not isinstance(raw_provider, str):
+        raise ValueError("Unsupported LLM provider. Use 'groq' or 'ollama'.")
+    selected = raw_provider.strip().lower()
     max_tokens = getattr(settings, "llm_max_tokens", 800)
     timeout = getattr(settings, "llm_timeout", 60)
 

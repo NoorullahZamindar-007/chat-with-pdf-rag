@@ -44,6 +44,25 @@ def test_get_llm_client_rejects_missing_groq_key():
         get_llm_client(settings)
 
 
+def test_get_llm_client_rejects_non_string_provider():
+    from src.llm import get_llm_client
+
+    settings = SimpleNamespace(
+        llm_provider="groq",
+        groq_api_key="test-key",
+        groq_model="llama-3.1-8b-instant",
+        ollama_base_url="http://localhost:11434",
+        ollama_llm_model="llama3.1",
+        llm_max_tokens=800,
+        llm_timeout=60,
+    )
+
+    with pytest.raises(ValueError, match="Unsupported LLM provider"):
+        get_llm_client(settings, provider=123)
+    with pytest.raises(ValueError, match="Unsupported LLM provider"):
+        get_llm_client(SimpleNamespace(**{**settings.__dict__, "llm_provider": None}))
+
+
 def test_generate_answer_uses_groq_payload(monkeypatch):
     from src import llm
 
