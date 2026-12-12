@@ -133,7 +133,21 @@ def save_uploaded_pdf(uploaded_file, upload_dir: Path) -> tuple[Path, str, bool]
     data = _read_upload_bytes(uploaded_file)
     file_hash = hashlib.sha256(data).hexdigest()
     pdf_path = upload_dir / f"{file_hash}.pdf"
-    created = not pdf_path.exists()
+    # The path is content-addressed, so an existing file there should
+    # hold exactly these bytes. A truncated/corrupt leftover (from a
+    # pre-atomic-write save, or disk damage) was reused as-is forever:
+    # every re-upload of the same PDF failed extraction as "corrupt"
+    # and could never repair itself. Verify the bytes and rewrite
+    # atomically when they differ; only an exact match is a reuse
+    # (created=False, so a failed re-index keeps the shared copy).
+    try:
+        created = (
+            not pdf_path.is_file()
+            or pdf_path.stat().st_size != len(data)
+            or pdf_path.read_bytes() != data
+        )
+    except OSError:
+        created = True
     if created:
         # Write to a temp file in the same directory and rename it into
         # place: a crash or failed write mid-save used to leave a partial

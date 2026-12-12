@@ -326,3 +326,24 @@ def test_extract_pdf_pages_reports_missing_file_cleanly(monkeypatch, tmp_path):
     monkeypatch.setattr(pdf_loader, "fitz", FakeFitz())
     with pytest.raises(ValueError, match="Could not open this PDF"):
         pdf_loader.extract_pdf_pages(str(tmp_path / "missing.pdf"))
+
+
+def test_save_uploaded_pdf_repairs_a_corrupt_file_at_the_hash_path(tmp_path):
+    # The save path is content-addressed: a truncated/corrupt leftover
+    # there was reused as-is, so every re-upload of the same PDF
+    # failed extraction as "corrupt" and could never repair itself.
+    import hashlib
+
+    data = b"%PDF-1.7 real content"
+    pdf_path = tmp_path / f"{hashlib.sha256(data).hexdigest()}.pdf"
+    pdf_path.write_bytes(b"junk")
+
+    saved_path, _file_hash, created = save_uploaded_pdf(_FakeUpload(data), tmp_path)
+
+    assert saved_path == pdf_path
+    assert created is True
+    assert pdf_path.read_bytes() == data
+
+    # An exact match is still a reuse, not a rewrite.
+    _path, _hash, created_again = save_uploaded_pdf(_FakeUpload(data), tmp_path)
+    assert created_again is False
