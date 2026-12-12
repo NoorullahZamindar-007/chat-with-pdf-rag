@@ -97,6 +97,7 @@ def chunk_pages(
     )
 
     chunks: list[TextChunk] = []
+    seen_chunk_ids: set[str] = set()
     for page in pages:
         text = clean_text(_page_value(page, "text", ""))
         if not text:
@@ -113,6 +114,19 @@ def chunk_pages(
                 continue
 
             chunk_id = f"{document_id}_page_{page_number}_chunk_{chunk_index}"
+            # Page numbers can repeat within one document (numbering
+            # restarts per section, or pages from a merged PDF), and
+            # chunk indexes restart per page — so two different chunks
+            # could mint the same ID, and the vector store's in-batch
+            # dedupe then silently dropped the second chunk's text
+            # from the index. Keep the first ID stable and suffix
+            # repeats so every chunk stays indexable.
+            if chunk_id in seen_chunk_ids:
+                suffix = 2
+                while f"{chunk_id}_{suffix}" in seen_chunk_ids:
+                    suffix += 1
+                chunk_id = f"{chunk_id}_{suffix}"
+            seen_chunk_ids.add(chunk_id)
             metadata = {
                 "document_id": document_id,
                 "file_name": file_name,

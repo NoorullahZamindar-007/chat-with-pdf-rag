@@ -275,3 +275,27 @@ def test_chunk_pages_rejects_none_pages(monkeypatch):
     # object is not iterable") from the loop instead of a clear error.
     with pytest.raises(ValueError, match="pages must not be None"):
         chunk_pages(None)
+
+
+def test_chunk_pages_makes_ids_unique_when_page_numbers_repeat(monkeypatch):
+    install_fake_splitter(monkeypatch)
+    from src.chunker import chunk_pages
+
+    # Page numbering can restart per section (or repeat in a merged
+    # PDF) while chunk indexes restart per page, so two different
+    # chunks minted the same ID and the vector store's in-batch
+    # dedupe silently dropped the second chunk from the index.
+    chunks = chunk_pages(
+        [page("alpha text", page_number=1), page("beta text", page_number=1)],
+        chunk_size=50,
+        chunk_overlap=0,
+    )
+
+    assert [chunk.chunk_id for chunk in chunks] == [
+        "doc-abc_page_1_chunk_0",
+        "doc-abc_page_1_chunk_0_2",
+    ]
+    assert [chunk.metadata["chunk_id"] for chunk in chunks] == [
+        chunk.chunk_id for chunk in chunks
+    ]
+    assert [chunk.text for chunk in chunks] == ["alpha text", "beta text"]
