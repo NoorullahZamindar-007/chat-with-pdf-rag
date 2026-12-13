@@ -154,6 +154,9 @@ def _add_texts_in_batches(vector_store: Any, texts: list[str], metadatas: list[d
         logger.info("Embedding batch completed: chunks=%s/%s", end, total)
 def add_chunks_to_vector_store(chunks, collection_name: str) -> list[str]:
     """Store chunk text, metadata, and IDs in Chroma, skipping existing chunk IDs."""
+    # Materialise once: a generator was exhausted by the ID pass below
+    # and then zip(..., strict=True) raised a bare ValueError.
+    chunks = list(chunks or [])
     if not chunks:
         raise ValueError("No chunks were provided to store.")
 
@@ -200,6 +203,7 @@ def add_chunks_to_vector_store(chunks, collection_name: str) -> list[str]:
 
 def index_documents(vector_store, documents: list, collection_name: str) -> None:
     """Compatibility wrapper for the existing Streamlit app path."""
+    documents = list(documents or [])
     if not documents:
         raise ValueError("No chunks were generated from this PDF.")
 

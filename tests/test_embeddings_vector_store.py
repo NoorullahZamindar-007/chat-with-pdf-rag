@@ -513,3 +513,35 @@ def test_vector_store_rejects_blank_collection_name():
             add_chunks_to_vector_store(
                 [SimpleNamespace(text="hello", metadata={})], blank
             )
+
+
+def test_indexing_accepts_a_generator_of_chunks(monkeypatch):
+    # A caller streaming chunks from a pipeline passes a generator: the
+    # ID pass exhausted it and zip(strict=True) then raised a bare
+    # ValueError, indexing nothing.
+    from src import vector_store
+
+    class FakeStore:
+        def __init__(self):
+            self.added = []
+
+        def get(self, ids):
+            return {"ids": []}
+
+        def add_texts(self, texts, metadatas, ids):
+            self.added.append((texts, metadatas, ids))
+
+        def persist(self):
+            pass
+
+    store = FakeStore()
+    monkeypatch.setattr(vector_store, "get_vector_store", lambda name: store)
+    chunks = (SimpleNamespace(text=f"text {i}", metadata={}) for i in range(3))
+    assert vector_store.add_chunks_to_vector_store(chunks, "pdf_docs") == [
+        "pdf_docs_0", "pdf_docs_1", "pdf_docs_2",
+    ]
+
+    store2 = FakeStore()
+    docs = (SimpleNamespace(page_content=f"doc {i}", metadata={}) for i in range(2))
+    vector_store.index_documents(store2, docs, "pdf_docs")
+    assert store2.added[0][2] == ["pdf_docs_0", "pdf_docs_1"]
