@@ -40,7 +40,9 @@ def embedding_key(settings) -> str:
     # the key names a model that is not being used. "huggingface" is the
     # same Sentence-Transformers model under its other name, so it keys
     # identically too.
-    provider = settings.embedding_provider.lower().replace("_", "-")
+    # get_embedding_function also strips surrounding whitespace, so a
+    # padded " ollama " must key the same collection here too.
+    provider = settings.embedding_provider.strip().lower().replace("_", "-")
     if provider == "huggingface":
         provider = "sentence-transformers"
     model = (

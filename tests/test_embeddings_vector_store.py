@@ -68,6 +68,12 @@ def test_embedding_key_normalises_provider_case_and_alias():
     assert embedding_key(ollama) == "ollama:nomic-embed-text:chunk-900:overlap-180"
     assert embedding_key(huggingface) == embedding_key(base)
     assert embedding_key(sentence_underscore) == embedding_key(base)
+    # get_embedding_function strips padding too: " ollama " used the
+    # Ollama model but keyed a sentence-model collection.
+    padded_ollama = SimpleNamespace(**{**base.__dict__, "embedding_provider": " ollama "})
+    padded_huggingface = SimpleNamespace(**{**base.__dict__, "embedding_provider": " huggingface "})
+    assert embedding_key(padded_ollama) == embedding_key(ollama_lower)
+    assert embedding_key(padded_huggingface) == embedding_key(base)
 
 def test_get_embedding_function_uses_huggingface(monkeypatch):
     created = {}
