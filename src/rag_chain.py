@@ -161,6 +161,11 @@ def answer_question(question: str, documents: list[Any], llm) -> dict:
     # the same caller mistake as a blank question, so fail the same way.
     if llm is None:
         raise ValueError("llm must not be None.")
+    # Materialise once: a generator of chunks was exhausted building
+    # the prompt, so format_final_answer then saw an empty list and
+    # the answer came back with no source_pages even though the
+    # prompt cited them.
+    documents = list(documents or [])
     if not documents:
         return {"answer": FALLBACK_ANSWER, "source_pages": []}
 

@@ -219,3 +219,16 @@ def test_format_final_answer_tolerates_non_string_answer():
         "answer": FALLBACK_ANSWER,
         "source_pages": [],
     }
+
+
+def test_answer_question_accepts_a_generator_of_documents():
+    # A generator was exhausted building the prompt, so the answer
+    # came back with source_pages=[] even though the prompt cited
+    # page 2.
+    llm = FakeLLM("The refund period is 30 days.")
+    documents = (doc("Refunds take 30 days.", 2) for _ in range(1))
+
+    result = answer_question("What is the refund period?", documents, llm)
+
+    assert result["source_pages"] == [2]
+    assert "[Page 2]" in llm.messages[-1].content
