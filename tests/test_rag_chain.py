@@ -232,3 +232,18 @@ def test_answer_question_accepts_a_generator_of_documents():
 
     assert result["source_pages"] == [2]
     assert "[Page 2]" in llm.messages[-1].content
+
+
+def test_answer_question_without_usable_text_returns_fallback_without_calling_llm():
+    # Whitespace-only chunks used to reach the LLM as a bare
+    # "[Page 3]" block and bill a call that could not be answered
+    # from the context; they are no context, like an empty list.
+    llm = FakeLLM("ignored")
+
+    result = answer_question(
+        "What is the policy?", [doc("  \n ", 3), doc("", 4)], llm
+    )
+
+    assert result == {"answer": FALLBACK_ANSWER, "source_pages": []}
+    assert llm.messages is None
+    assert build_context([doc("  \n ", 3)]) == ""

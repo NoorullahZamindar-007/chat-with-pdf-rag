@@ -57,7 +57,9 @@ def build_context(documents: list[Any]) -> str:
         # An empty-text chunk used to contribute a bare "[Page 3]" block
         # with nothing after it, which reads to the LLM as a cited source
         # with no content; skip it so citations only cover real text.
-        if not text:
+        # Whitespace-only text is the same bare block with spaces in it,
+        # so it is skipped too.
+        if not text or (isinstance(text, str) and not text.strip()):
             continue
         # Render the page the same way source_pages reports it: an
         # integral float (3.0) cites as "[Page 3]", and a value that is
@@ -167,6 +169,12 @@ def answer_question(question: str, documents: list[Any], llm) -> dict:
     # prompt cited them.
     documents = list(documents or [])
     if not documents:
+        return {"answer": FALLBACK_ANSWER, "source_pages": []}
+    # Documents whose text is all empty/whitespace leave no context to
+    # answer from; without this the LLM was still billed for a prompt
+    # with a bare "[Page 3]" block (or no context at all) instead of
+    # returning the same fallback an empty document list gets.
+    if not build_context(documents):
         return {"answer": FALLBACK_ANSWER, "source_pages": []}
 
     response = llm.invoke([Message(content=build_prompt(question, documents))])
