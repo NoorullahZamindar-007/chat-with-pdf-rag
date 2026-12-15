@@ -149,7 +149,14 @@ def format_final_answer(answer: str, documents: list[Any]) -> dict:
             if page_number is not None
         }
     )
-    return {"answer": text or FALLBACK_ANSWER, "source_pages": pages}
+    # A fallback answer ("could not find", or an empty reply coerced
+    # to it) must not carry source pages: the UI renders them as
+    # "Page N" pills under an answer saying the information is not
+    # there. Evaluation still sees retrieval pages via its own
+    # fallback when source_pages is empty.
+    if not text or text == FALLBACK_ANSWER:
+        return {"answer": FALLBACK_ANSWER, "source_pages": []}
+    return {"answer": text, "source_pages": pages}
 
 
 def answer_question(question: str, documents: list[Any], llm) -> dict:

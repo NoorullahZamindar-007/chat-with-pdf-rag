@@ -200,7 +200,19 @@ def test_answer_question_falls_back_when_llm_content_is_none():
 
     result = answer_question("What is the refund period?", [doc("Refunds take 30 days.", 2)], llm)
 
-    assert result == {"answer": FALLBACK_ANSWER, "source_pages": [2]}
+    assert result == {"answer": FALLBACK_ANSWER, "source_pages": []}
+
+
+def test_fallback_answer_carries_no_source_pages():
+    # When the LLM itself replies with the fallback text, the UI
+    # used to show "Page 2 / Page 5" pills under an answer saying
+    # the information could not be found.
+    llm = FakeLLM(FALLBACK_ANSWER)
+    docs = [doc("Refunds take 30 days.", 2), doc("Shipping is free.", 5)]
+
+    result = answer_question("What is the warranty?", docs, llm)
+
+    assert result == {"answer": FALLBACK_ANSWER, "source_pages": []}
 
 
 def test_format_final_answer_tolerates_non_string_answer():
