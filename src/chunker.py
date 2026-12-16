@@ -65,6 +65,24 @@ def _page_number(page: Any) -> int:
     return number if number >= 0 else 0
 
 
+def _page_label(page: Any, name: str, default: str) -> str:
+    """Return a page's document_id/file_name as a non-blank string.
+
+    The defaults only applied when the key was absent: an explicit
+    None (or a list from a JSON retriever) flowed into the chunk ID
+    ("None_page_1_chunk_0") and into Chroma metadata, which rejects
+    None/list values deep in the backend. An int id indexed as an int
+    also never matched the retriever's string document_id filter.
+    Coerce scalar values to str and fall back to the default for
+    anything else, like _page_number falls back to page 0.
+    """
+    raw = _page_value(page, name, default)
+    if isinstance(raw, bool) or not isinstance(raw, (str, int, float)):
+        return default
+    label = str(raw).strip()
+    return label or default
+
+
 def chunk_pages(
     pages: list,
     chunk_size: int = 900,
@@ -112,8 +130,8 @@ def chunk_pages(
         if not text:
             continue
 
-        document_id = _page_value(page, "document_id", "unknown_document")
-        file_name = _page_value(page, "file_name", "unknown.pdf")
+        document_id = _page_label(page, "document_id", "unknown_document")
+        file_name = _page_label(page, "file_name", "unknown.pdf")
         page_number = _page_number(page)
 
         # Chunk indexes restart per page, which keeps chunk IDs readable and stable.

@@ -313,3 +313,31 @@ def test_chunk_pages_rejects_non_integer_chunk_settings(monkeypatch):
     for size, overlap in [(True, 0), (900.5, 10), ("900", 10), (900, True), (900, 10.5), (900, "10")]:
         with pytest.raises(ValueError, match="chunk_"):
             chunk_pages([page("hello world")], chunk_size=size, chunk_overlap=overlap)
+
+
+def test_chunk_pages_normalises_document_id_and_file_name(monkeypatch):
+    install_fake_splitter(monkeypatch)
+    from src.chunker import chunk_pages
+
+    # An explicit None/list document_id or file_name (from a JSON
+    # retriever) used to flow into the chunk ID and Chroma metadata,
+    # which rejects None/list values; an int id never matched the
+    # retriever's string filter. Scalars coerce to str, the rest
+    # fall back to the existing defaults.
+    chunks = chunk_pages(
+        [{"text": "alpha text", "metadata": {"document_id": None, "file_name": ["x"]}}],
+        chunk_size=50,
+        chunk_overlap=0,
+    )
+    assert chunks[0].document_id == "unknown_document"
+    assert chunks[0].file_name == "unknown.pdf"
+    assert chunks[0].chunk_id == "unknown_document_page_0_chunk_0"
+    assert chunks[0].metadata["document_id"] == "unknown_document"
+
+    chunks = chunk_pages(
+        [{"text": "beta text", "document_id": 123, "file_name": "  guide.pdf  "}],
+        chunk_size=50,
+        chunk_overlap=0,
+    )
+    assert chunks[0].document_id == "123"
+    assert chunks[0].file_name == "guide.pdf"
