@@ -78,6 +78,15 @@ def chunk_pages(
     differently depending on whether the caller passed the config values
     explicitly or relied on these defaults.
     """
+    # A bool is not a size (True silently chunked one character at a
+    # time), a float passed the comparisons and then crashed deep in
+    # the splitter, and a string raised a bare TypeError from the
+    # comparison itself; reject non-integers up front like the
+    # retriever rejects a non-integer top_k.
+    if isinstance(chunk_size, bool) or not isinstance(chunk_size, int):
+        raise ValueError(f"chunk_size must be a positive integer, got {chunk_size!r}.")
+    if isinstance(chunk_overlap, bool) or not isinstance(chunk_overlap, int):
+        raise ValueError(f"chunk_overlap must be a non-negative integer, got {chunk_overlap!r}.")
     if chunk_size <= 0:
         raise ValueError("chunk_size must be greater than 0.")
     if chunk_overlap < 0:

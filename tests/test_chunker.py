@@ -299,3 +299,17 @@ def test_chunk_pages_makes_ids_unique_when_page_numbers_repeat(monkeypatch):
         chunk.chunk_id for chunk in chunks
     ]
     assert [chunk.text for chunk in chunks] == ["alpha text", "beta text"]
+
+
+def test_chunk_pages_rejects_non_integer_chunk_settings(monkeypatch):
+    install_fake_splitter(monkeypatch)
+    from src.chunker import chunk_pages
+
+    # True is int 1, so a bool chunk_size silently produced
+    # one-character chunks; a float passed the range checks and
+    # crashed inside the splitter, and a string raised a bare
+    # TypeError from the comparison. All are caller errors and
+    # should fail with the same clear ValueError as a bad range.
+    for size, overlap in [(True, 0), (900.5, 10), ("900", 10), (900, True), (900, 10.5), (900, "10")]:
+        with pytest.raises(ValueError, match="chunk_"):
+            chunk_pages([page("hello world")], chunk_size=size, chunk_overlap=overlap)
