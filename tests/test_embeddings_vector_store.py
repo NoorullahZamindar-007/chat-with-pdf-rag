@@ -545,3 +545,40 @@ def test_indexing_accepts_a_generator_of_chunks(monkeypatch):
     docs = (SimpleNamespace(page_content=f"doc {i}", metadata={}) for i in range(2))
     vector_store.index_documents(store2, docs, "pdf_docs")
     assert store2.added[0][2] == ["pdf_docs_0", "pdf_docs_1"]
+
+
+def test_indexing_skips_whitespace_only_and_non_string_chunk_text(monkeypatch):
+    # Empty-text chunks were already skipped, but whitespace-only text
+    # was embedded and stored even though the prompt builder skips it,
+    # and a non-string text (123) reached Chroma's add_texts, which
+    # expects strings. Both indexing paths must skip them and keep
+    # only the real chunk.
+    from src import vector_store
+
+    class FakeStore:
+        def __init__(self):
+            self.added = []
+
+        def get(self, ids):
+            return {"ids": []}
+
+        def add_texts(self, texts, metadatas, ids):
+            self.added.append((texts, metadatas, ids))
+
+        def persist(self):
+            pass
+
+    chunks = [
+        SimpleNamespace(chunk_id="blank", text="  \n ", metadata={}),
+        SimpleNamespace(chunk_id="number", text=123, metadata={}),
+        SimpleNamespace(chunk_id="real", text="real text", metadata={}),
+    ]
+    store = FakeStore()
+    monkeypatch.setattr(vector_store, "get_vector_store", lambda name: store)
+    assert vector_store.add_chunks_to_vector_store(chunks, "pdf_docs") == ["real"]
+    assert store.added[0][0] == ["real text"]
+
+    store2 = FakeStore()
+    vector_store.index_documents(store2, chunks, "pdf_docs")
+    assert store2.added[0][0] == ["real text"]
+    assert store2.added[0][2] == ["real"]

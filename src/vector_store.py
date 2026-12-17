@@ -93,8 +93,14 @@ def _chunk_text(chunk: Any) -> str:
     # indexed — the same tolerance the retriever and the prompt builder
     # already apply.
     if isinstance(chunk, dict):
-        return chunk.get("page_content", chunk.get("text", "")) or ""
-    return getattr(chunk, "text", getattr(chunk, "page_content", "")) or ""
+        raw = chunk.get("page_content", chunk.get("text", "")) or ""
+    else:
+        raw = getattr(chunk, "text", getattr(chunk, "page_content", "")) or ""
+    # A non-string text (an int page number passed as text, for
+    # example) is truthy, so it passed the empty check in the callers
+    # and reached Chroma's add_texts, which expects strings and fails
+    # deep in the backend; treat it as no text, like clean_text does.
+    return raw if isinstance(raw, str) else ""
 
 
 def _chunk_metadata(chunk: Any) -> dict:
@@ -178,7 +184,11 @@ def add_chunks_to_vector_store(chunks, collection_name: str) -> list[str]:
         if chunk_id in existing or chunk_id in seen:
             continue
         text = _chunk_text(chunk)
-        if not text:
+        # Whitespace-only text is empty for retrieval purposes (the
+        # prompt builder already skips it), but it used to be embedded
+        # and stored here, wasting an embedding call on a chunk that
+        # can never contribute to an answer.
+        if not text.strip():
             continue
         seen.add(chunk_id)
         metadata = _chunk_metadata(chunk)
@@ -223,7 +233,7 @@ def index_documents(vector_store, documents: list, collection_name: str) -> None
         if doc_id in existing or doc_id in seen:
             continue
         text = _chunk_text(doc)
-        if not text:
+        if not text.strip():  # whitespace-only: see add_chunks_to_vector_store
             continue
         seen.add(doc_id)
         # The main add_chunks_to_vector_store path stores chunk_id in the
