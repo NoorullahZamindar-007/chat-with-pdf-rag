@@ -86,13 +86,26 @@ def validate_pdf_upload(uploaded_file, max_size_mb: int) -> None:
     if uploaded_file is None:
         raise PDFValidationError("Please upload a PDF file.")
 
+    # A non-string name (an int/None from a hand-built upload object)
+    # used to crash .lower() with a bare AttributeError instead of the
+    # clear validation error every other bad upload gets.
     filename = getattr(uploaded_file, "name", "")
-    if not filename.lower().endswith(".pdf"):
+    if not isinstance(filename, str) or not filename.lower().endswith(".pdf"):
         raise PDFValidationError("Only PDF files are supported.")
 
     size = getattr(uploaded_file, "size", None)
     if size is None and hasattr(uploaded_file, "getbuffer"):
         size = len(uploaded_file.getbuffer())
+
+    # A negative size is neither 0 nor over the limit, so it used to
+    # pass both checks below and validate an upload whose size is
+    # meaningless; a string size crashed the limit comparison with a
+    # bare TypeError. Streamlit always reports an int byte count, so
+    # anything else is a broken upload object, not a usable PDF.
+    if size is not None and (
+        isinstance(size, bool) or not isinstance(size, int) or size < 0
+    ):
+        raise PDFValidationError("The uploaded PDF has an invalid size.")
 
     if size == 0:
         raise PDFValidationError("The uploaded PDF is empty.")
@@ -110,7 +123,11 @@ def validate_pdf_upload(uploaded_file, max_size_mb: int) -> None:
         head = uploaded_file.getvalue()[:5]
     elif hasattr(uploaded_file, "getbuffer"):
         head = bytes(uploaded_file.getbuffer()[:5])
-    if head is not None and not head.startswith(b"%PDF"):
+    # A getvalue() returning text instead of bytes made startswith
+    # raise a bare TypeError; non-bytes content is not a PDF either.
+    if head is not None and (
+        not isinstance(head, (bytes, bytearray)) or not head.startswith(b"%PDF")
+    ):
         raise PDFValidationError("The uploaded file does not look like a PDF.")
 
 

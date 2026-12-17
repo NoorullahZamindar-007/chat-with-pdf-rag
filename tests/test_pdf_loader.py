@@ -347,3 +347,27 @@ def test_save_uploaded_pdf_repairs_a_corrupt_file_at_the_hash_path(tmp_path):
     # An exact match is still a reuse, not a rewrite.
     _path, _hash, created_again = save_uploaded_pdf(_FakeUpload(data), tmp_path)
     assert created_again is False
+
+
+def test_validate_pdf_upload_rejects_non_string_name_and_bad_size():
+    # A non-string name crashed .lower() with a bare AttributeError, a
+    # string size crashed the limit comparison with a bare TypeError,
+    # and a negative size passed both the empty and too-large checks.
+    # All three are broken upload objects and must fail as the same
+    # clear PDFValidationError other bad uploads get.
+    import src.pdf_loader as pdf_loader
+
+    class Upload:
+        def __init__(self, name, size):
+            self.name = name
+            self.size = size
+
+        def getvalue(self):
+            return b"%PDF-1.7..."
+
+    for bad in (Upload(123, 11), Upload(None, 11), Upload("x.pdf", "big"),
+                Upload("x.pdf", -5), Upload("x.pdf", True)):
+        with pytest.raises(pdf_loader.PDFValidationError):
+            pdf_loader.validate_pdf_upload(bad, max_size_mb=10)
+
+    pdf_loader.validate_pdf_upload(Upload("x.pdf", 11), max_size_mb=10)
