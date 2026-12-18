@@ -299,3 +299,19 @@ def test_run_basic_evaluation_reports_bad_qa_file_before_llm_setup(monkeypatch):
 
     with pytest.raises(FileNotFoundError, match="does not exist"):
         evaluation.run_basic_evaluation("pdf_docs", "doc-123", "no-such-qa-file.jsonl")
+
+
+def test_docs_from_retrieved_chunks_skips_non_dict_chunks():
+    # A stray string/None chunk from a JSON retriever crashed on
+    # chunk.get with a bare AttributeError and lost the whole eval
+    # run; it has no text or page, so it is skipped and the real
+    # chunks still build docs.
+    from src.evaluation import _docs_from_retrieved_chunks
+
+    docs = _docs_from_retrieved_chunks(
+        ["stray", None, 123, {"text": "chunk text", "page_number": 2}]
+    )
+
+    assert len(docs) == 1
+    assert docs[0].page_content == "chunk text"
+    assert docs[0].metadata == {"page_number": 2, "page": 2}

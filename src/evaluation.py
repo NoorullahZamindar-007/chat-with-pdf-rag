@@ -97,6 +97,13 @@ def _load_qa_file(qa_file: str) -> list[dict[str, Any]]:
 def _docs_from_retrieved_chunks(chunks: list[dict]) -> list[Any]:
     docs = []
     for chunk in chunks:
+        # A non-dict chunk (a stray string/None from a JSON retriever)
+        # crashed on chunk.get with a bare AttributeError and lost the
+        # whole eval run; it carries no text or page to contribute, so
+        # skip it — the same tolerance applied to non-dict metadata
+        # below.
+        if not isinstance(chunk, dict):
+            continue
         page = chunk.get("page_number")
         # A retrieved chunk can carry a non-dict metadata value (a
         # stray string from a JSON retriever, for example); dict() on
