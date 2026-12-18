@@ -74,10 +74,15 @@ def format_source_pages(pages: list[int]) -> str:
     # rest of the pipeline (_source_page, _display_page, _unique_ints)
     # already rejects negatives, but this list kept them and cited
     # "page -1" to the user.
+    # Filter before set(): an unhashable entry (a list/dict page from a
+    # JSON retriever) crashed set(pages) with TypeError before the
+    # isinstance filter below could drop it like the other non-ints.
     unique_pages = sorted(
-        page
-        for page in set(pages)
-        if isinstance(page, int) and not isinstance(page, bool) and page >= 0
+        {
+            page
+            for page in pages
+            if isinstance(page, int) and not isinstance(page, bool) and page >= 0
+        }
     )
     if not unique_pages:
         return "No source pages"

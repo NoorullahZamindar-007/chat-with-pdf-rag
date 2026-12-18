@@ -59,3 +59,10 @@ def test_format_source_pages_rejects_none():
     # used to crash set(None) with a bare TypeError.
     with pytest.raises(ValueError, match="pages must not be None"):
         format_source_pages(None)
+
+
+def test_format_source_pages_drops_unhashable_entries():
+    # A list/dict page entry crashed set(pages) with "unhashable type"
+    # before the non-int filter could drop it.
+    assert format_source_pages([3, [2], {"page": 4}, 2]) == "pages 2, 3"
+    assert format_source_pages([[1]]) == "No source pages"
