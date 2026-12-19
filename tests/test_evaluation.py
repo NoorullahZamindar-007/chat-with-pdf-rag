@@ -315,3 +315,11 @@ def test_docs_from_retrieved_chunks_skips_non_dict_chunks():
     assert len(docs) == 1
     assert docs[0].page_content == "chunk text"
     assert docs[0].metadata == {"page_number": 2, "page": 2}
+
+
+def test_unique_ints_drops_huge_int_page():
+    # float(10**400) raises OverflowError, not ValueError, so a huge
+    # int page crashed _unique_ints and lost the whole eval run.
+    from src.evaluation import _unique_ints
+
+    assert _unique_ints([10**400, 3]) == [3]

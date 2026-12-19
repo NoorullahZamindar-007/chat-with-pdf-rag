@@ -131,7 +131,9 @@ def _unique_ints(values) -> list[int]:
             continue
         try:
             number = float(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
+            # float(10**400) raises OverflowError: a huge int page is
+            # not a page, and must not lose the whole eval run.
             continue
         if number != number or number in (float("inf"), float("-inf")):
             continue

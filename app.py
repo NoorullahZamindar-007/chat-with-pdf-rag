@@ -262,7 +262,11 @@ def _display_page(page) -> str:
         return "unknown"
     try:
         value = float(page)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        # float(10**400) raises OverflowError, not ValueError: a huge
+        # int page from a JSON retriever is not a page either, and
+        # must not crash citation rendering (chunker._page_number
+        # already guards this).
         return "unknown"
     if value != value or value in (float("inf"), float("-inf")):
         return "unknown"

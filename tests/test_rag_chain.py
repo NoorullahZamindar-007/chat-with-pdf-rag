@@ -259,3 +259,12 @@ def test_answer_question_without_usable_text_returns_fallback_without_calling_ll
     assert result == {"answer": FALLBACK_ANSWER, "source_pages": []}
     assert llm.messages is None
     assert build_context([doc("  \n ", 3)]) == ""
+
+
+def test_huge_int_page_is_not_a_page():
+    # float(10**400) raises OverflowError, not ValueError, so a huge
+    # int page from a JSON retriever crashed citation rendering
+    # instead of citing as unknown / dropping from source_pages.
+    huge = 10**400
+    assert "[Page unknown]" in build_context([doc("A", huge)])
+    assert format_final_answer("Answer.", [doc("A", huge)])["source_pages"] == []
