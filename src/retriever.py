@@ -11,6 +11,23 @@ logger = get_logger(__name__)
 # the current answer context.
 
 
+def _normalised_id(value: Any, name: str) -> str:
+    """Return an id as the non-blank string the index stores.
+
+    The chunker coerces a scalar document_id to a stripped string
+    before indexing (123 is stored as "123"), so filtering on the
+    raw int — or on a padded " abc " — matched nothing and the user
+    got the generic "not found" answer. Normalise the same way
+    here; a bool/list/dict is not an id at all.
+    """
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise ValueError(f"{name} must not be blank.")
+    normalised = str(value).strip()
+    if not normalised:
+        raise ValueError(f"{name} must not be blank.")
+    return normalised
+
+
 def retrieve_relevant_chunks(
     question: str,
     collection_name: str,
@@ -39,13 +56,11 @@ def retrieve_relevant_chunks(
     # unlike retrieve_documents where None means "search everything".
     if document_id is None:
         raise ValueError("document_id must not be None.")
-    if not str(document_id).strip():
-        raise ValueError("document_id must not be blank.")
+    document_id = _normalised_id(document_id, "document_id")
     # A blank collection name is the same mistake one level up: Chroma
     # rejects it deep in the backend with a confusing error, so fail
     # here like the document_id check above, before any backend call.
-    if not collection_name or not str(collection_name).strip():
-        raise ValueError("collection_name must not be blank.")
+    collection_name = _normalised_id(collection_name, "collection_name")
     logger.info("Retrieval started: collection=%s document_id=%s", collection_name, document_id)
     vector_store = get_vector_store(collection_name)
     metadata_filter = {"document_id": document_id}
@@ -132,8 +147,8 @@ def retrieve_documents(
     # from other PDFs leaking into the answer, defeating the scoping
     # this helper promises. Only an omitted (None) id means "search
     # everything".
-    if document_id is not None and not str(document_id).strip():
-        raise ValueError("document_id must not be blank.")
+    if document_id is not None:
+        document_id = _normalised_id(document_id, "document_id")
     # A missing store used to fail deep in similarity_search with a
     # bare AttributeError ("'NoneType' object has no attribute
     # 'similarity_search'") — the same caller mistake as a blank

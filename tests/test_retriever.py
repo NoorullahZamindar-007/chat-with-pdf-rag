@@ -231,3 +231,22 @@ def test_retrieve_relevant_chunks_rejects_blank_collection_name(monkeypatch):
             retriever.retrieve_relevant_chunks("What is this?", bad_name, "doc-abc")
 
     assert store.calls == []
+
+
+def test_retrieval_normalises_document_id_like_the_index(monkeypatch):
+    # The chunker stores a scalar document_id as a stripped string
+    # (123 -> "123"), so filtering on the raw int or a padded string
+    # matched nothing and returned the generic "not found" answer.
+    store = install_fake_store(monkeypatch)
+    retriever.retrieve_relevant_chunks("What is this?", " pdf_docs ", 123)
+    assert store.calls[0][2] == {"document_id": "123"}
+
+    search_store = _SearchStore()
+    retriever.retrieve_documents(search_store, "What is this?", document_id=" doc-abc ")
+    assert search_store.calls[0][2] == {"document_id": "doc-abc"}
+
+    # A bool/list is not an id at all; str() of it used to pass the
+    # blank check and filter on garbage.
+    for bad in (True, ["doc-abc"], {"id": "doc-abc"}):
+        with pytest.raises(ValueError, match="document_id"):
+            retriever.retrieve_documents(search_store, "What is this?", document_id=bad)
