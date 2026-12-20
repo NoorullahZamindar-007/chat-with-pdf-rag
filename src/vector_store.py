@@ -117,10 +117,36 @@ def _chunk_metadata(chunk: Any) -> dict:
     return dict(raw) if isinstance(raw, dict) else {}
 
 
+def _normalised_chunk_id(raw: Any) -> str | None:
+    """Return a chunk id as a non-blank string, or None if it is not one.
+
+    Mirrors chunker._page_label / retriever._normalised_id: scalar ids
+    coerce to their stripped string form, anything else is not an id.
+    """
+    if isinstance(raw, bool) or not isinstance(raw, (str, int, float)):
+        return None
+    label = str(raw).strip()
+    return label or None
+
+
 def _chunk_id(chunk: Any, fallback: str) -> str:
+    # A non-string chunk_id (a list/dict from a JSON retriever) used to
+    # crash the in-batch dedupe on `chunk_id in seen` with a bare
+    # "unhashable type" TypeError and lose the whole index batch, an
+    # int id reached Chroma's add_texts (which expects string ids),
+    # and a padded/blank id was stored verbatim so it never matched
+    # the id a later re-index computed. Normalise like the chunker
+    # normalises document_id, falling back to the metadata copy and
+    # then to the generated fallback id.
     if isinstance(chunk, dict):
-        return chunk.get("chunk_id") or _chunk_metadata(chunk).get("chunk_id") or fallback
-    return getattr(chunk, "chunk_id", None) or _chunk_metadata(chunk).get("chunk_id") or fallback
+        raw = chunk.get("chunk_id")
+    else:
+        raw = getattr(chunk, "chunk_id", None)
+    return (
+        _normalised_chunk_id(raw)
+        or _normalised_chunk_id(_chunk_metadata(chunk).get("chunk_id"))
+        or fallback
+    )
 
 
 def _existing_ids(vector_store: Any, ids: list[str]) -> set[str]:
@@ -192,7 +218,11 @@ def add_chunks_to_vector_store(chunks, collection_name: str) -> list[str]:
             continue
         seen.add(chunk_id)
         metadata = _chunk_metadata(chunk)
-        metadata.setdefault("chunk_id", chunk_id)
+        # Assign, not setdefault: a metadata copy that is a list/int or
+        # simply disagrees with the resolved id would otherwise reach
+        # Chroma (which rejects non-scalar metadata) or come back from
+        # retrieval naming a different chunk than the one stored.
+        metadata["chunk_id"] = chunk_id
         texts.append(text)
         metadatas.append(metadata)
         new_ids.append(chunk_id)
@@ -240,7 +270,9 @@ def index_documents(vector_store, documents: list, collection_name: str) -> None
         # metadata it writes; this compat path did not, so chunks indexed
         # here came back from retrieval without a chunk_id in metadata.
         metadata = _chunk_metadata(doc)
-        metadata.setdefault("chunk_id", doc_id)
+        # Assign for the same reason as add_chunks_to_vector_store: the
+        # metadata copy must be the resolved string id actually stored.
+        metadata["chunk_id"] = doc_id
         texts.append(text)
         metadatas.append(metadata)
         new_ids.append(doc_id)

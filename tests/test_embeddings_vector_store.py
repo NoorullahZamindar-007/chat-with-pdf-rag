@@ -582,3 +582,45 @@ def test_indexing_skips_whitespace_only_and_non_string_chunk_text(monkeypatch):
     vector_store.index_documents(store2, chunks, "pdf_docs")
     assert store2.added[0][0] == ["real text"]
     assert store2.added[0][2] == ["real"]
+
+
+def test_indexing_normalises_non_string_chunk_ids(monkeypatch):
+    # A list chunk_id (from a JSON retriever) used to crash the in-batch
+    # dedupe with "unhashable type: 'list'" and lose the whole batch, an
+    # int id reached Chroma's add_texts (which expects string ids), and
+    # a padded/blank id was stored verbatim. Both indexing paths must
+    # normalise ids the way the chunker normalises document_id, and the
+    # metadata copy must be the resolved id actually stored.
+    from src import vector_store
+
+    class FakeStore:
+        def __init__(self):
+            self.added = []
+
+        def get(self, ids):
+            return {"ids": []}
+
+        def add_texts(self, texts, metadatas, ids):
+            self.added.append((texts, metadatas, ids))
+
+        def persist(self):
+            pass
+
+    chunks = [
+        {"chunk_id": ["x"], "text": "list id", "metadata": {}},
+        {"chunk_id": 123, "text": "int id", "metadata": {}},
+        {"chunk_id": "  padded  ", "text": "padded id", "metadata": {}},
+        {"chunk_id": "   ", "text": "blank id", "metadata": {"chunk_id": "meta-id"}},
+        {"chunk_id": "real", "text": "bad metadata id", "metadata": {"chunk_id": ["x"]}},
+    ]
+    expected_ids = ["pdf_docs_0", "123", "padded", "meta-id", "real"]
+
+    store = FakeStore()
+    monkeypatch.setattr(vector_store, "get_vector_store", lambda name: store)
+    assert vector_store.add_chunks_to_vector_store(chunks, "pdf_docs") == expected_ids
+    assert [meta["chunk_id"] for meta in store.added[0][1]] == expected_ids
+
+    store2 = FakeStore()
+    vector_store.index_documents(store2, chunks, "pdf_docs")
+    assert store2.added[0][2] == expected_ids
+    assert [meta["chunk_id"] for meta in store2.added[0][1]] == expected_ids
