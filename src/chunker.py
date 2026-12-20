@@ -33,7 +33,19 @@ def _page_value(page: Any, name: str, default: Any = None) -> Any:
     # metadata instead so the top-level value is used.
     if not isinstance(metadata, dict):
         metadata = {}
-    return metadata.get(name, value)
+    metadata_value = metadata.get(name, value)
+    # A metadata key present with a None/blank value (a JSON retriever
+    # serialising an unset field) used to shadow the real top-level
+    # value: metadata {"text": None} dropped the whole page as empty,
+    # and {"document_id": None} indexed it under "unknown_document"
+    # so the retriever's document_id filter never matched. None/blank
+    # means "unset" everywhere else in the pipeline, so fall back to
+    # the top-level value (or the caller's default) instead.
+    if metadata_value is None or (
+        isinstance(metadata_value, str) and not metadata_value.strip()
+    ):
+        return value
+    return metadata_value
 
 
 def _page_number(page: Any) -> int:

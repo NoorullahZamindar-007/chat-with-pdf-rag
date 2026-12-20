@@ -341,3 +341,54 @@ def test_chunk_pages_normalises_document_id_and_file_name(monkeypatch):
     )
     assert chunks[0].document_id == "123"
     assert chunks[0].file_name == "guide.pdf"
+
+
+def test_chunk_pages_metadata_none_or_blank_does_not_shadow_top_level(monkeypatch):
+    install_fake_splitter(monkeypatch)
+    from src.chunker import chunk_pages
+
+    # A metadata key present with a None/blank value (a JSON retriever
+    # serialising an unset field) used to shadow the real top-level
+    # value: {"text": None} dropped the whole page as empty, and
+    # {"document_id": None} indexed it under "unknown_document" so the
+    # retriever's document_id filter never matched it.
+    chunks = chunk_pages(
+        [
+            {
+                "text": "hello world",
+                "document_id": "doc-abc",
+                "file_name": "guide.pdf",
+                "page_number": 2,
+                "metadata": {
+                    "text": None,
+                    "document_id": None,
+                    "file_name": "  ",
+                    "page_number": None,
+                },
+            }
+        ],
+        chunk_size=50,
+        chunk_overlap=5,
+    )
+
+    assert len(chunks) == 1
+    assert chunks[0].text == "hello world"
+    assert chunks[0].document_id == "doc-abc"
+    assert chunks[0].file_name == "guide.pdf"
+    assert chunks[0].page_number == 2
+
+    # A real metadata value still wins over the top-level one.
+    chunks = chunk_pages(
+        [
+            {
+                "text": "hello world",
+                "document_id": "top-level",
+                "page_number": 2,
+                "metadata": {"document_id": "from-metadata", "page_number": 7},
+            }
+        ],
+        chunk_size=50,
+        chunk_overlap=5,
+    )
+    assert chunks[0].document_id == "from-metadata"
+    assert chunks[0].page_number == 7
