@@ -323,3 +323,13 @@ def test_unique_ints_drops_huge_int_page():
     from src.evaluation import _unique_ints
 
     assert _unique_ints([10**400, 3]) == [3]
+
+
+def test_unique_ints_treats_bare_string_as_one_page():
+    # Iterating the string "12" yielded pages 1 and 2, inventing a
+    # retrieval hit for a single expected page 12.
+    from src.evaluation import _unique_ints
+
+    assert _unique_ints("12") == [12]
+    assert _unique_ints(["12", 3]) == [3, 12]
+    assert _unique_ints(b"\x01\x02") == []

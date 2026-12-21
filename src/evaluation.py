@@ -125,6 +125,15 @@ def _unique_ints(values) -> list[int]:
     became page 3, inventing a retrieval hit) and counted booleans
     (True became page 1). Only real page numbers survive now.
     """
+    # A bare string is one page value, not an iterable of pages:
+    # iterating "12" yielded pages 1 and 2, inventing a retrieval hit
+    # for a QA row whose expected_pages was the single page 12 (the
+    # loader wraps a scalar expected_pages, so "12" arrives as ["12"]
+    # there, but a result's source_pages can be the bare string).
+    # Bytes are the same trap (b"\x01\x02" iterated to pages 1, 2);
+    # float() rejects them below, so they drop like other non-pages.
+    if isinstance(values, (str, bytes)):
+        values = [values]
     pages = []
     for value in values or []:
         if isinstance(value, bool):
