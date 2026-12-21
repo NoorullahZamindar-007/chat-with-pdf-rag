@@ -16,6 +16,15 @@ def clean_text(text: str) -> str:
     # Null bytes can appear in extracted PDF text and break downstream tools.
     text = text.replace("\x00", " ")
 
+    # Invisible format characters ride along in extracted PDF text: a
+    # soft hyphen (U+00AD, inserted at typeset line-break points), a
+    # zero-width space / word joiner, and a stray byte-order mark all
+    # split words into unknown tokens for the embedder ("exam\u00adple"
+    # never matches a query for "example"). They carry no meaning once
+    # the text is extracted, so drop them. ZWNJ/ZWJ are deliberately
+    # kept: they are meaningful joiners in Persian/Dari/Arabic script.
+    text = re.sub(r"[\u00ad\u200b\u2060\ufeff]", "", text)
+
     # Fold compatibility characters (ﬁ -> fi, ﬂ -> fl, full-width forms) so
     # PDF ligature glyphs do not become unknown tokens for the embedder.
     text = unicodedata.normalize("NFKC", text)

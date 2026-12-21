@@ -29,3 +29,14 @@ def test_clean_text_folds_ligatures():
 
 def test_clean_text_folds_fullwidth_characters():
     assert clean_text("ＡＩ") == "AI"
+
+
+def test_clean_text_drops_invisible_format_characters():
+    # Soft hyphens / zero-width spaces / stray BOMs from PDF extraction
+    # split words into unknown embedding tokens.
+    assert clean_text("exam\u00adple word\u200btest \ufeffdone") == "example wordtest done"
+
+
+def test_clean_text_keeps_zwnj_for_persian_script():
+    # ZWNJ is a meaningful joiner in Dari/Persian, not extraction junk.
+    assert clean_text("می\u200cخواهم") == "می\u200cخواهم"
