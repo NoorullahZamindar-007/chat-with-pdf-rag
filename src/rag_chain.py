@@ -36,6 +36,27 @@ def _metadata(doc: Any) -> dict:
     return raw if isinstance(raw, dict) else {}
 
 
+def _chunk_text(doc: Any) -> str:
+    """Return a chunk's text, or "" when it carries no usable text.
+
+    Plain-dict chunks (from a JSON retriever) carry their text under
+    "page_content"/"text" keys, not attributes: getattr on a dict
+    returned "" for both, so the chunk was skipped as empty and never
+    reached the LLM at all. A non-string text (an int page number
+    passed as text, for example) is truthy, so it passed the old
+    empty check and was rendered into the prompt as a bare "123"
+    block — and billed an LLM call when it was the only chunk. The
+    chunker (clean_text) and vector store (_chunk_text) already
+    treat non-string text as no text; do the same here so the prompt
+    and source_pages only cover real text.
+    """
+    if isinstance(doc, dict):
+        text = doc.get("page_content", doc.get("text", ""))
+    else:
+        text = getattr(doc, "page_content", getattr(doc, "text", ""))
+    return text if isinstance(text, str) else ""
+
+
 def build_context(documents: list[Any]) -> str:
     """Format retrieved chunks with their page numbers for the LLM."""
     # A None list used to crash the loop below with a bare TypeError;
@@ -46,20 +67,13 @@ def build_context(documents: list[Any]) -> str:
         raise ValueError("documents must not be None.")
     blocks = []
     for doc in documents:
-        # Plain-dict chunks (from a JSON retriever) carry their text
-        # under "page_content"/"text" keys, not attributes: getattr on
-        # a dict returned "" for both, so the chunk was skipped as
-        # empty and never reached the LLM at all.
-        if isinstance(doc, dict):
-            text = doc.get("page_content", doc.get("text", ""))
-        else:
-            text = getattr(doc, "page_content", getattr(doc, "text", ""))
+        text = _chunk_text(doc)
         # An empty-text chunk used to contribute a bare "[Page 3]" block
         # with nothing after it, which reads to the LLM as a cited source
         # with no content; skip it so citations only cover real text.
         # Whitespace-only text is the same bare block with spaces in it,
         # so it is skipped too.
-        if not text or (isinstance(text, str) and not text.strip()):
+        if not text.strip():
             continue
         # Render the page the same way source_pages reports it: an
         # integral float (3.0) cites as "[Page 3]", and a value that is
@@ -150,7 +164,11 @@ def format_final_answer(answer: str, documents: list[Any]) -> dict:
                     _metadata(doc).get("page", _metadata(doc).get("page_number"))
                 )
             ]
-            if page_number is not None
+            # Only chunks that contributed text to the prompt are
+            # sources: an empty/non-string-text chunk was skipped by
+            # build_context, so citing its page would name a source
+            # the LLM never saw.
+            if page_number is not None and _chunk_text(doc).strip()
         }
     )
     # A fallback answer ("could not find", or an empty reply coerced

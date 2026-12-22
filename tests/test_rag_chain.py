@@ -268,3 +268,21 @@ def test_huge_int_page_is_not_a_page():
     huge = 10**400
     assert "[Page unknown]" in build_context([doc("A", huge)])
     assert format_final_answer("Answer.", [doc("A", huge)])["source_pages"] == []
+
+
+def test_non_string_chunk_text_is_not_prompted_or_cited():
+    # A non-string text (an int page number passed as text by a JSON
+    # retriever) is truthy, so it passed the empty check and was
+    # rendered into the prompt as a bare "123" block, cited its page,
+    # and billed an LLM call when it was the only chunk. The chunker
+    # and vector store already treat it as no text.
+    assert build_context([doc(123, 3)]) == ""
+    assert build_context([{"text": 123, "metadata": {"page": 3}}]) == ""
+    assert format_final_answer(
+        "Answer.", [doc(123, 3), doc("Refunds take 30 days.", 2)]
+    ) == {"answer": "Answer.", "source_pages": [2]}
+
+    llm = FakeLLM("ignored")
+    result = answer_question("What is the policy?", [doc(123, 3)], llm)
+    assert result == {"answer": FALLBACK_ANSWER, "source_pages": []}
+    assert llm.messages is None
