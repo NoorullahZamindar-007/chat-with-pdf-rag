@@ -371,3 +371,30 @@ def test_validate_pdf_upload_rejects_non_string_name_and_bad_size():
             pdf_loader.validate_pdf_upload(bad, max_size_mb=10)
 
     pdf_loader.validate_pdf_upload(Upload("x.pdf", 11), max_size_mb=10)
+
+
+def test_validate_pdf_rejects_bad_max_size_mb(tmp_path):
+    # A string/None limit crashed the size comparison with a bare
+    # TypeError, True silently meant 1 MB, inf disabled the check, and
+    # a negative limit called every PDF "too large. Max size is -1 MB"
+    # instead of naming the bad limit. Both validators reject them.
+    import src.pdf_loader as pdf_loader
+
+    file_path = tmp_path / "real.pdf"
+    file_path.write_bytes(b"%PDF-1.7 content")
+
+    class Upload:
+        name = "real.pdf"
+        size = 16
+
+        def getvalue(self):
+            return b"%PDF-1.7 content"
+
+    for bad in ("25", None, True, -1, float("inf"), float("nan")):
+        with pytest.raises(ValueError, match="max_size_mb must be"):
+            validate_pdf(str(file_path), max_size_mb=bad)
+        with pytest.raises(pdf_loader.PDFValidationError, match="max_size_mb must be"):
+            pdf_loader.validate_pdf_upload(Upload(), max_size_mb=bad)
+
+    validate_pdf(str(file_path), max_size_mb=10)
+    pdf_loader.validate_pdf_upload(Upload(), max_size_mb=10)

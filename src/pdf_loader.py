@@ -1,4 +1,5 @@
 import hashlib
+import math
 import os
 import tempfile
 from dataclasses import dataclass
@@ -46,8 +47,31 @@ class PageDocument:
     metadata: dict[str, Any]
 
 
+def _max_pdf_bytes(max_size_mb, error: type[ValueError]) -> float:
+    """Return the byte limit for max_size_mb, rejecting a bad limit.
+
+    Config validates MAX_PDF_MB at startup, but a direct caller passing
+    a string/None crashed the size comparison with a bare TypeError, a
+    bool silently meant a 1 MB limit, an infinite limit disabled the
+    check entirely, and a negative one reported every PDF as "too
+    large. Max size is -1 MB" instead of naming the bad limit. Zero
+    stays a valid (if useless) limit: everything is too large for it.
+    """
+    if (
+        isinstance(max_size_mb, bool)
+        or not isinstance(max_size_mb, (int, float))
+        or (isinstance(max_size_mb, float) and not math.isfinite(max_size_mb))
+        or max_size_mb < 0
+    ):
+        raise error(
+            f"max_size_mb must be a non-negative number, got {max_size_mb!r}."
+        )
+    return max_size_mb * 1024 * 1024
+
+
 def validate_pdf(file_path: str, max_size_mb: int) -> None:
     """Validate a PDF path before extraction."""
+    max_bytes = _max_pdf_bytes(max_size_mb, ValueError)
     path = Path(file_path)
 
     if not path.exists():
@@ -62,7 +86,6 @@ def validate_pdf(file_path: str, max_size_mb: int) -> None:
     if not path.is_file():
         raise ValueError(f"PDF file is not a readable file: {file_path}")
 
-    max_bytes = max_size_mb * 1024 * 1024
     if path.stat().st_size > max_bytes:
         raise ValueError(f"PDF is too large. Max size is {max_size_mb} MB.")
 
@@ -85,6 +108,8 @@ def validate_pdf_upload(uploaded_file, max_size_mb: int) -> None:
     """Validate Streamlit's UploadedFile before saving it."""
     if uploaded_file is None:
         raise PDFValidationError("Please upload a PDF file.")
+
+    max_bytes = _max_pdf_bytes(max_size_mb, PDFValidationError)
 
     # A non-string name (an int/None from a hand-built upload object)
     # used to crash .lower() with a bare AttributeError instead of the
@@ -110,7 +135,7 @@ def validate_pdf_upload(uploaded_file, max_size_mb: int) -> None:
     if size == 0:
         raise PDFValidationError("The uploaded PDF is empty.")
 
-    if size and size > max_size_mb * 1024 * 1024:
+    if size and size > max_bytes:
         raise PDFValidationError(f"PDF is too large. Max size is {max_size_mb} MB.")
 
     # An extension check alone lets a renamed non-PDF through, which then
