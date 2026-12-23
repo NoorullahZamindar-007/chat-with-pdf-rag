@@ -42,14 +42,34 @@ def embedding_key(settings) -> str:
     # identically too.
     # get_embedding_function also strips surrounding whitespace, so a
     # padded " ollama " must key the same collection here too.
-    provider = settings.embedding_provider.strip().lower().replace("_", "-")
+    # get_embedding_function rejects a non-string/unknown provider with
+    # a clear error, but this key builder crashed on .strip() for a
+    # non-string provider and happily keyed a collection for an unknown
+    # or blank one (":sentence-model:...") that no embedding function
+    # would ever open. Reject the same values the same way, before a
+    # collection name is minted from them.
+    raw_provider = settings.embedding_provider
+    if not isinstance(raw_provider, str) or not raw_provider.strip():
+        raise ValueError(
+            "Unsupported embedding provider. Use 'sentence-transformers', 'huggingface' or 'ollama'."
+        )
+    provider = raw_provider.strip().lower().replace("_", "-")
     if provider == "huggingface":
         provider = "sentence-transformers"
+    if provider not in {"sentence-transformers", "ollama"}:
+        raise ValueError(
+            "Unsupported embedding provider. Use 'sentence-transformers', 'huggingface' or 'ollama'."
+        )
     model = (
         settings.ollama_embed_model
         if provider == "ollama"
         else settings.sentence_transformer_model
     )
+    # A missing/blank model keyed "ollama:None:..." / "ollama::...",
+    # naming a collection for a model that is not being used; the
+    # embedding call itself would fail later with a backend error.
+    if not isinstance(model, str) or not model.strip():
+        raise ValueError("embedding model must not be blank.")
     return f"{provider}:{model}:chunk-{settings.chunk_size}:overlap-{settings.chunk_overlap}"
 
 

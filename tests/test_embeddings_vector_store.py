@@ -624,3 +624,29 @@ def test_indexing_normalises_non_string_chunk_ids(monkeypatch):
     vector_store.index_documents(store2, chunks, "pdf_docs")
     assert store2.added[0][2] == expected_ids
     assert [meta["chunk_id"] for meta in store2.added[0][1]] == expected_ids
+
+
+def test_embedding_key_rejects_bad_provider_and_model():
+    # A non-string provider crashed embedding_key on .strip() with a
+    # bare AttributeError, and a blank/unknown provider or a missing
+    # model keyed a collection (":sentence-model:...", "ollama:None:...")
+    # that get_embedding_function would never open. Reject them with
+    # the same clear errors instead of minting an orphan collection.
+    from src.utils import embedding_key
+
+    base = SimpleNamespace(
+        embedding_provider="ollama",
+        sentence_transformer_model="sentence-model",
+        ollama_embed_model="nomic-embed-text",
+        chunk_size=900,
+        chunk_overlap=180,
+    )
+    for bad_provider in (None, 123, "", "   ", "cohere"):
+        settings = SimpleNamespace(**{**base.__dict__, "embedding_provider": bad_provider})
+        with pytest.raises(ValueError, match="Unsupported embedding provider"):
+            embedding_key(settings)
+    for bad_model in (None, 123, "", "   "):
+        settings = SimpleNamespace(**{**base.__dict__, "ollama_embed_model": bad_model})
+        with pytest.raises(ValueError, match="embedding model must not be blank"):
+            embedding_key(settings)
+    assert embedding_key(base) == "ollama:nomic-embed-text:chunk-900:overlap-180"
