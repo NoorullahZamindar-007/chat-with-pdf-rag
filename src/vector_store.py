@@ -16,6 +16,7 @@ Manual check after installing requirements:
 """
 
 import hashlib
+import math
 from pathlib import Path
 from typing import Any
 
@@ -114,7 +115,23 @@ def _chunk_metadata(chunk: Any) -> dict:
         raw = chunk.get("metadata") or {}
     else:
         raw = getattr(chunk, "metadata", None) or {}
-    return dict(raw) if isinstance(raw, dict) else {}
+    if not isinstance(raw, dict):
+        return {}
+    # Chroma metadata values must be scalars (str/int/float/bool)
+    # under string keys: a None/list/dict value from a JSON chunk
+    # (e.g. {"tags": ["a"], "note": None}) used to reach add_texts
+    # verbatim and fail the whole index batch deep in the backend,
+    # even though the chunk's text and id were fine. Drop entries
+    # Chroma cannot store — including non-finite floats, which are
+    # not usable filter values — and keep the scalar entries that
+    # retrieval actually filters/cites on.
+    return {
+        key: value
+        for key, value in raw.items()
+        if isinstance(key, str)
+        and isinstance(value, (str, int, float, bool))
+        and not (isinstance(value, float) and not math.isfinite(value))
+    }
 
 
 def _normalised_chunk_id(raw: Any) -> str | None:

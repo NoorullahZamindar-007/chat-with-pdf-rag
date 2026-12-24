@@ -650,3 +650,52 @@ def test_embedding_key_rejects_bad_provider_and_model():
         with pytest.raises(ValueError, match="embedding model must not be blank"):
             embedding_key(settings)
     assert embedding_key(base) == "ollama:nomic-embed-text:chunk-900:overlap-180"
+
+
+def test_indexing_drops_non_scalar_metadata_values(monkeypatch):
+    # Chroma metadata values must be scalars under string keys, but a
+    # JSON chunk's None/list/dict values (and non-finite floats) used
+    # to reach add_texts verbatim and fail the whole index batch deep
+    # in the backend. Drop only the entries Chroma cannot store; the
+    # scalar document_id/page_number retrieval relies on must survive.
+    from src import vector_store
+
+    class FakeStore:
+        def __init__(self):
+            self.added = []
+
+        def get(self, ids):
+            return {"ids": []}
+
+        def add_texts(self, texts, metadatas, ids):
+            self.added.append((texts, metadatas, ids))
+
+        def persist(self):
+            pass
+
+    store = FakeStore()
+    monkeypatch.setattr(vector_store, "get_vector_store", lambda name: store)
+    chunk = {
+        "text": "hello",
+        "chunk_id": "c1",
+        "metadata": {
+            "document_id": "doc",
+            "page_number": 3,
+            "score": 0.5,
+            "tags": ["a"],
+            "note": None,
+            "nested": {"x": 1},
+            "nan_score": float("nan"),
+            "inf_score": float("inf"),
+            7: "non-string key",
+        },
+    }
+
+    assert vector_store.add_chunks_to_vector_store([chunk], "pdf_docs") == ["c1"]
+    assert store.added[0][1] == [
+        {"document_id": "doc", "page_number": 3, "score": 0.5, "chunk_id": "c1"}
+    ]
+
+    store2 = FakeStore()
+    vector_store.index_documents(store2, [chunk], "pdf_docs")
+    assert store2.added[0][1] == store.added[0][1]
