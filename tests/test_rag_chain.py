@@ -286,3 +286,25 @@ def test_non_string_chunk_text_is_not_prompted_or_cited():
     result = answer_question("What is the policy?", [doc(123, 3)], llm)
     assert result == {"answer": FALLBACK_ANSWER, "source_pages": []}
     assert llm.messages is None
+
+
+def test_unset_page_does_not_shadow_page_number():
+    # dict.get("page", ...) only falls back when the key is absent, so
+    # metadata {"page": None, "page_number": 3} (one path writes
+    # "page", the other "page_number", a JSON retriever serialises the
+    # unset one as None) cited as "[Page unknown]" and dropped the
+    # chunk from source_pages even though its real page was present.
+    for bad_page in (None, "", "abc", 3.5, -1):
+        chunk = SimpleNamespace(
+            page_content="Refunds take 30 days.",
+            metadata={"page": bad_page, "page_number": 3},
+        )
+        assert "[Page 3]" in build_context([chunk])
+        assert format_final_answer("Answer.", [chunk])["source_pages"] == [3]
+    # A valid "page" still wins when both keys carry a page.
+    chunk = SimpleNamespace(
+        page_content="Refunds take 30 days.",
+        metadata={"page": 2, "page_number": 3},
+    )
+    assert "[Page 2]" in build_context([chunk])
+    assert format_final_answer("Answer.", [chunk])["source_pages"] == [2]

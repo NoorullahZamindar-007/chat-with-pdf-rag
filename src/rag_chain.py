@@ -79,7 +79,7 @@ def build_context(documents: list[Any]) -> str:
         # integral float (3.0) cites as "[Page 3]", and a value that is
         # not a page at all cites as "[Page unknown]" instead of
         # "[Page 3.0]" or "[Page abc]".
-        page = _source_page(_metadata(doc).get("page", _metadata(doc).get("page_number")))
+        page = _doc_page(doc)
         blocks.append(
             f"[Page {page if page is not None else 'unknown'}]\n"
             f"{text}"
@@ -140,6 +140,25 @@ def _source_page(page: Any) -> int | None:
     return number
 
 
+def _doc_page(doc: Any) -> int | None:
+    """Return a chunk's cited page from its page/page_number metadata.
+
+    The two keys are written by different paths (chunk_pdf_pages adds
+    "page", the chunker stores "page_number"), and a JSON retriever
+    can carry both with one unset: metadata {"page": None,
+    "page_number": 3} used to shadow the real page because
+    dict.get("page", ...) only falls back when the key is absent, so
+    the chunk cited as "[Page unknown]" and vanished from
+    source_pages. Try each key until one parses as a page; a valid
+    "page" still wins when both are present.
+    """
+    metadata = _metadata(doc)
+    page = _source_page(metadata.get("page"))
+    if page is None:
+        page = _source_page(metadata.get("page_number"))
+    return page
+
+
 def format_final_answer(answer: str, documents: list[Any]) -> dict:
     # A non-string answer (None from a wrapper, or a raw value passed
     # by a direct caller) used to crash on .strip() with a bare
@@ -159,11 +178,7 @@ def format_final_answer(answer: str, documents: list[Any]) -> dict:
         {
             page_number
             for doc in documents
-            for page_number in [
-                _source_page(
-                    _metadata(doc).get("page", _metadata(doc).get("page_number"))
-                )
-            ]
+            for page_number in [_doc_page(doc)]
             # Only chunks that contributed text to the prompt are
             # sources: an empty/non-string-text chunk was skipped by
             # build_context, so citing its page would name a source
