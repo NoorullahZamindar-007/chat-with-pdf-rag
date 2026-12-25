@@ -372,3 +372,53 @@ def test_main_reports_invalid_configuration_cleanly(monkeypatch):
     assert len(errors) == 1
     assert "Invalid configuration" in errors[0][0]
     assert "CHUNK_SIZE must be positive" in errors[0][0]
+
+
+def test_render_retrieved_chunks_unset_page_key_does_not_shadow_real_page():
+    # A JSON retriever can carry both keys with one unset: an explicit
+    # page_number=None beside a real page=3 rendered "Page unknown"
+    # here even though build_context cited the chunk as page 3, because
+    # dict.get only falls back when the key is absent. rag_chain's
+    # _doc_page already tries each key until one parses; do the same.
+    app.st.calls.clear()
+
+    app.render_retrieved_chunks(
+        [
+            {"page_content": "a", "metadata": {"page_number": None, "page": 3}},
+            {"page_content": "b", "metadata": {"page_number": 5, "page": "abc"}},
+            {"page_content": "c", "metadata": {"page_number": None, "page": None}},
+        ]
+    )
+
+    headers = [args[0] for name, args in app.st.calls if name == "markdown"]
+    assert "**Chunk 1 | Page 3**" in headers
+    assert "**Chunk 2 | Page 5**" in headers
+    assert "**Chunk 3 | Page unknown**" in headers
+
+
+def test_source_badges_only_render_real_pages_once():
+    # format_final_answer hands over sorted unique ints, but a restored
+    # chat message can carry JSON leftovers: repeats, 3.0, "4", None, -1
+    # and True rendered as duplicate / "Page None" / "Page True" pills,
+    # and a string page was injected into the raw HTML unescaped. Keep
+    # only real pages, deduped and sorted.
+    html = app.source_badges([3, 3, 3.0, "4", None, -1, True, "<b>x</b>"])
+
+    assert html.count("Page 3</span>") == 1
+    assert "Page 4</span>" in html
+    assert "None" not in html
+    assert "True" not in html
+    assert "<b>x</b>" not in html
+    assert html.index("Page 3") < html.index("Page 4")
+
+
+def test_source_badges_treats_bare_string_as_one_page():
+    # A bare string is one page value, not an iterable of pages:
+    # iterating "12" invented pills for pages 1 and 2.
+    html = app.source_badges("12")
+
+    assert "Page 12</span>" in html
+    assert "Page 1</span>" not in html
+    assert "Page 2</span>" not in html
+    assert "No source pages" in app.source_badges([None, "abc"])
+    assert "No source pages" in app.source_badges(None)
