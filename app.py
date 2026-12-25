@@ -277,9 +277,31 @@ def _display_page(page) -> str:
 
 
 def source_badges(pages: list[int]) -> str:
-    if not pages:
+    # format_final_answer hands over sorted unique ints, but a restored
+    # chat message can carry whatever JSON left behind (3.0, "3", None,
+    # -1, True, repeats). Rendering those verbatim showed "Page None" /
+    # "Page True" pills and injected a string page into the raw HTML
+    # below unescaped; keep only values _display_page accepts as a page,
+    # deduped and sorted like format_source_pages. A bare string is one
+    # page value, not an iterable of pages: iterating "12" invented
+    # pills for pages 1 and 2 (the same trap evaluation._unique_ints
+    # already guards).
+    if pages is None:
+        values = []
+    elif isinstance(pages, (str, bytes)):
+        values = [pages]
+    else:
+        values = list(pages)
+    display_pages = sorted(
+        {
+            int(display)
+            for display in (_display_page(page) for page in values)
+            if display != "unknown"
+        }
+    )
+    if not display_pages:
         return '<div class="source-wrap"><span class="source-pill">No source pages</span></div>'
-    pills = "".join(f'<span class="source-pill">Page {page}</span>' for page in pages)
+    pills = "".join(f'<span class="source-pill">Page {page}</span>' for page in display_pages)
     return f'<div class="source-wrap">{pills}</div>'
 
 
@@ -545,8 +567,15 @@ def render_retrieved_chunks(chunks) -> None:
             # Cite the page the same way build_context does: an integral
             # float (3.0) shows as "3", and a value that is not a page
             # at all (None, "abc") shows as "unknown" instead of
-            # "Page None" or "Page 3.0".
-            page = _display_page(metadata.get("page_number", metadata.get("page", "unknown")))
+            # "Page None" or "Page 3.0". Try both keys like rag_chain's
+            # _doc_page ("page" first): a metadata dict carrying an
+            # unset page_number=None beside a real page=3 used to shadow
+            # the real page here and render "Page unknown" for a chunk
+            # the prompt cited as page 3, because dict.get only falls
+            # back when the key is absent.
+            page = _display_page(metadata.get("page"))
+            if page == "unknown":
+                page = _display_page(metadata.get("page_number"))
             st.markdown(f"**Chunk {index} | Page {page}**")
             st.write(text)
 
