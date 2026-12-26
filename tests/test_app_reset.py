@@ -203,6 +203,23 @@ def test_reset_without_nonce_key_still_rotates(monkeypatch, indexed_state):
     assert indexed_state["upload_nonce"] == 1
 
 
+def test_reset_clears_a_remembered_failed_upload(monkeypatch, indexed_state):
+    # render_upload_area silently skips an upload whose signature
+    # matches failed_upload (so a bad PDF is not retried on every
+    # rerun). Reset is the user's explicit start-over: if the
+    # remembered failure survived it, re-uploading that same PDF
+    # after the reset did nothing at all — no indexing, no error —
+    # even once the original failure cause (e.g. a down Ollama
+    # server) was fixed.
+    store = _FakeStore()
+    monkeypatch.setattr(app, "get_vector_store", lambda name: store)
+    indexed_state["failed_upload"] = "failed-signature"
+
+    assert app.reset_current_document() is True
+
+    assert indexed_state["failed_upload"] is None
+
+
 def test_drop_superseded_collection_deletes_the_old_one(monkeypatch):
     deleted = []
     monkeypatch.setattr(app, "delete_collection", lambda name: deleted.append(name))

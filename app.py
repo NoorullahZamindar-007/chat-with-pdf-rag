@@ -478,6 +478,13 @@ def reset_current_document() -> bool:
     st.session_state.chunk_count = 0
     st.session_state.file_name = None
     st.session_state.indexed_upload = None
+    # A remembered failed upload must go too: render_upload_area
+    # silently skips a signature matching failed_upload, so after an
+    # explicit reset (the user's lever to start over, e.g. once a
+    # down Ollama server is back) re-uploading that same PDF did
+    # nothing at all — no indexing, no error. Clearing it here makes
+    # the re-upload retry the pipeline.
+    st.session_state.failed_upload = None
     st.session_state.messages = []
     # Clearing indexed_upload alone does not stop the re-index: both
     # file uploaders keep their values across the rerun (same widget
