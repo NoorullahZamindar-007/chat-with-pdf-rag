@@ -45,6 +45,29 @@ def collection_name_for_hash(file_hash: str, embedding_key: str = "") -> str:
     return f"{name}_{suffix}"
 
 
+def _normalised_collection_name(collection_name: Any) -> str:
+    """Return a collection name as the non-blank string Chroma stores.
+
+    Mirrors retriever._normalised_id, which strips a padded name
+    before lookup: indexing under " pdf_docs " used to pass the old
+    blank check verbatim and fail deep in Chroma (whose collection
+    names cannot contain spaces), while retrieval of the same padded
+    name stripped it and worked — so the write and read paths
+    disagreed on the collection's identity. A bool/list/dict is not a
+    name at all and likewise reached the backend (or, with Chroma
+    uninstalled, escaped as the missing-dependency error) instead of
+    failing here; a scalar int/float coerces like the retriever's.
+    """
+    if isinstance(collection_name, bool) or not isinstance(
+        collection_name, (str, int, float)
+    ):
+        raise ValueError("collection_name must not be blank.")
+    normalised = str(collection_name).strip()
+    if not normalised:
+        raise ValueError("collection_name must not be blank.")
+    return normalised
+
+
 def get_vector_store(
     collection_name: str,
     embedding_function: Any | None = None,
@@ -57,8 +80,7 @@ def get_vector_store(
     # already does, before any backend call. This also guards
     # add_chunks_to_vector_store and delete_collection, which open the
     # collection through here.
-    if not collection_name or not str(collection_name).strip():
-        raise ValueError("collection_name must not be blank.")
+    collection_name = _normalised_collection_name(collection_name)
     try:
         from langchain_chroma import Chroma
     except ImportError as exc:
@@ -82,6 +104,9 @@ def delete_collection(collection_name: str) -> None:
     (including when the collection does not exist); callers that clean
     up opportunistically should catch that themselves.
     """
+    # Normalise before logging too, so the log names the collection
+    # actually deleted, not the padded value the caller passed.
+    collection_name = _normalised_collection_name(collection_name)
     store = get_vector_store(collection_name)
     store.delete_collection()
     logger.info("Collection deleted: collection=%s", collection_name)
@@ -209,6 +234,11 @@ def add_chunks_to_vector_store(chunks, collection_name: str) -> list[str]:
     if not chunks:
         raise ValueError("No chunks were provided to store.")
 
+    # Normalise here as well as in get_vector_store: the fallback
+    # chunk IDs and logs below are built from this name, and a padded
+    # name would mint " pdf_docs _0" IDs that a later unpadded
+    # re-index would not recognise as the same chunks.
+    collection_name = _normalised_collection_name(collection_name)
     vector_store = get_vector_store(collection_name)
     ids = [_chunk_id(chunk, f"{collection_name}_{index}") for index, chunk in enumerate(chunks)]
     existing = _existing_ids(vector_store, ids)
@@ -264,6 +294,11 @@ def index_documents(vector_store, documents: list, collection_name: str) -> None
     if not documents:
         raise ValueError("No chunks were generated from this PDF.")
 
+    # Same normalisation as add_chunks_to_vector_store: this path
+    # never opens the collection itself, so without it a padded or
+    # blank name minted fallback IDs (" pdf_docs _0", "_0") instead
+    # of failing like the main indexing path.
+    collection_name = _normalised_collection_name(collection_name)
     ids = [_chunk_id(doc, f"{collection_name}_{index}") for index, doc in enumerate(documents)]
     existing = _existing_ids(vector_store, ids)
     # Build the three lists in one pass, like add_chunks_to_vector_store:

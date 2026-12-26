@@ -515,6 +515,91 @@ def test_vector_store_rejects_blank_collection_name():
             )
 
 
+def test_vector_store_rejects_a_non_string_collection_name():
+    # A bool/list name is truthy, so it passed the old blank check
+    # (which only tested `not name or not str(name).strip()`) and
+    # reached Chroma verbatim, failing deep in the backend — or, with
+    # Chroma uninstalled, escaping as the missing-dependency error.
+    # The retriever already rejects these as not-a-name; the write
+    # path must agree.
+    from src.vector_store import (
+        add_chunks_to_vector_store,
+        delete_collection,
+        get_vector_store,
+        index_documents,
+    )
+
+    for bad_name in (True, ["pdf_docs"], {"name": "pdf_docs"}):
+        with pytest.raises(ValueError, match="collection_name must not be blank"):
+            get_vector_store(bad_name)
+        with pytest.raises(ValueError, match="collection_name must not be blank"):
+            delete_collection(bad_name)
+        with pytest.raises(ValueError, match="collection_name must not be blank"):
+            add_chunks_to_vector_store(
+                [SimpleNamespace(text="hello", metadata={})], bad_name
+            )
+        with pytest.raises(ValueError, match="collection_name must not be blank"):
+            index_documents(
+                object(),
+                [SimpleNamespace(page_content="hello", metadata={})],
+                bad_name,
+            )
+
+
+def test_vector_store_strips_a_padded_collection_name(monkeypatch, tmp_path):
+    # The retriever strips a padded collection name before lookup, so
+    # retrieval of " pdf_docs " worked while indexing under the same
+    # padded name passed it to Chroma verbatim (whose collection
+    # names cannot contain spaces) and failed deep in the backend.
+    # Both paths must name the same collection, and the fallback
+    # chunk IDs minted from the name must not carry the padding.
+    import sys
+    import types
+
+    from src import vector_store
+
+    captured = {}
+
+    class FakeChroma:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    module = types.ModuleType("langchain_chroma")
+    module.Chroma = FakeChroma
+    monkeypatch.setitem(sys.modules, "langchain_chroma", module)
+
+    vector_store.get_vector_store(
+        " pdf_docs ",
+        embedding_function=object(),
+        persist_directory=tmp_path,
+    )
+
+    assert captured["collection_name"] == "pdf_docs"
+
+    class FakeStore:
+        def get(self, ids):
+            return {"ids": []}
+
+        def add_texts(self, texts, metadatas, ids):
+            captured["ids"] = ids
+
+        def persist(self):
+            pass
+
+    opened = []
+    monkeypatch.setattr(
+        vector_store,
+        "get_vector_store",
+        lambda name: opened.append(name) or FakeStore(),
+    )
+    chunk = SimpleNamespace(text="hello", metadata={})
+
+    assert vector_store.add_chunks_to_vector_store([chunk], " pdf_docs ") == [
+        "pdf_docs_0"
+    ]
+    assert opened == ["pdf_docs"]
+
+
 def test_indexing_accepts_a_generator_of_chunks(monkeypatch):
     # A caller streaming chunks from a pipeline passes a generator: the
     # ID pass exhausted it and zip(strict=True) then raised a bare
