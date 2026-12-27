@@ -413,6 +413,24 @@ def test_render_retrieved_chunks_unset_page_key_does_not_shadow_real_page():
     assert "**Chunk 3 | Page unknown**" in headers
 
 
+def test_render_retrieved_chunks_unset_page_content_does_not_shadow_real_text():
+    # A JSON chunk with page_content=None beside a real text rendered
+    # as an empty chunk here even though the prompt cited it, and a
+    # non-string page_content rendered as a bare number.
+    app.st.calls.clear()
+
+    app.render_retrieved_chunks(
+        [
+            {"page_content": None, "text": "real text", "metadata": {"page": 3}},
+            {"page_content": 123, "text": "number-shadowed", "metadata": {"page": 4}},
+            {"page_content": "primary", "text": "secondary", "metadata": {"page": 5}},
+        ]
+    )
+
+    written = [args[0] for name, args in app.st.calls if name == "write"]
+    assert written == ["real text", "number-shadowed", "primary"]
+
+
 def test_source_badges_only_render_real_pages_once():
     # format_final_answer hands over sorted unique ints, but a restored
     # chat message can carry JSON leftovers: repeats, 3.0, "4", None, -1

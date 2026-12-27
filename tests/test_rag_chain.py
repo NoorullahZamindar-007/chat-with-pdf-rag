@@ -75,6 +75,32 @@ def test_build_context_and_final_answer_tolerate_plain_dict_chunks():
     }
 
 
+def test_build_context_unset_page_content_does_not_shadow_real_text():
+    # A JSON retriever can serialise both keys with one unset:
+    # page_content=None (or blank, or a stray number) beside a real
+    # text used to drop the chunk from the prompt entirely, because
+    # dict.get/getattr only fall back when the key is absent — the
+    # same shadowing _doc_page already guards for page/page_number.
+    for unset in (None, "", "   ", 123):
+        chunk = {
+            "page_content": unset,
+            "text": "Refunds take 30 days.",
+            "metadata": {"page_number": 3},
+        }
+        assert "Refunds take 30 days." in build_context([chunk])
+        assert format_final_answer("Some answer", [chunk])["source_pages"] == [3]
+
+    object_chunk = SimpleNamespace(
+        page_content=None, text="Refunds take 30 days.", metadata={"page": 2}
+    )
+    assert "[Page 2]" in build_context([object_chunk])
+
+    # A real page_content still wins when both keys carry text.
+    both = {"page_content": "primary", "text": "secondary", "metadata": {"page": 1}}
+    assert "primary" in build_context([both])
+    assert "secondary" not in build_context([both])
+
+
 def test_build_context_tolerates_dict_chunk_with_text_key_and_bad_metadata():
     chunk = {"text": "Refunds take 30 days.", "metadata": "not-a-dict"}
 
