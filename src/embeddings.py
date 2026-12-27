@@ -14,7 +14,12 @@ def get_embedding_function(settings: Settings | None = None, provider: str | Non
     # A non-string provider (an int from a config dict, or a settings
     # value that never loaded) used to crash .strip() with a bare
     # AttributeError instead of that clear error; reject it the same way.
-    raw_provider = provider or settings.embedding_provider
+    # Only an omitted (None) provider means "use the configured one":
+    # an explicit ""/False/0 used to fall through `provider or ...`
+    # and silently build the configured embedding function, while a
+    # whitespace-only "   " correctly raised below (same fix as
+    # get_llm_client).
+    raw_provider = settings.embedding_provider if provider is None else provider
     if not isinstance(raw_provider, str):
         raise ValueError(
             "Unsupported embedding provider. Use 'sentence-transformers', 'huggingface' or 'ollama'."

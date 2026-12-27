@@ -110,7 +110,12 @@ def get_llm_client(settings: Settings | None = None, provider: str | None = None
     # A non-string provider (an int from a config dict, or a settings
     # value that never loaded) used to crash .strip() with a bare
     # AttributeError instead of that clear error; reject it the same way.
-    raw_provider = provider or settings.llm_provider
+    # Only an omitted (None) provider means "use the configured one":
+    # an explicit ""/False/0 used to fall through `provider or ...`
+    # and silently build the configured client — potentially sending
+    # the prompt to cloud Groq when the caller passed no provider at
+    # all — while a whitespace-only "   " correctly raised below.
+    raw_provider = settings.llm_provider if provider is None else provider
     if not isinstance(raw_provider, str):
         raise ValueError("Unsupported LLM provider. Use 'groq' or 'ollama'.")
     selected = raw_provider.strip().lower()
