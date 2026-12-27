@@ -61,6 +61,12 @@ def test_get_llm_client_rejects_non_string_provider():
         get_llm_client(settings, provider=123)
     with pytest.raises(ValueError, match="Unsupported LLM provider"):
         get_llm_client(SimpleNamespace(**{**settings.__dict__, "llm_provider": None}))
+    # An explicit blank/falsy provider is not an omitted one: "" used
+    # to fall through `provider or settings...` and silently build
+    # the configured client, while "   " correctly raised.
+    for blank in ("", False, 0):
+        with pytest.raises(ValueError, match="Unsupported LLM provider"):
+            get_llm_client(settings, provider=blank)
 
 
 def test_generate_answer_uses_groq_payload(monkeypatch):

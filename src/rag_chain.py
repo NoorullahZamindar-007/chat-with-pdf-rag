@@ -49,12 +49,23 @@ def _chunk_text(doc: Any) -> str:
     chunker (clean_text) and vector store (_chunk_text) already
     treat non-string text as no text; do the same here so the prompt
     and source_pages only cover real text.
+
+    An unset page_content must not shadow a real text either: a JSON
+    retriever serialising both keys with page_content=None (or blank,
+    or a stray number) beside text="..." used to drop the chunk from
+    the prompt entirely, because dict.get/getattr only fall back when
+    the key/attribute is absent — the same shadowing _doc_page already
+    guards for page/page_number. Try each key until one carries
+    non-blank text; a real page_content still wins when both are set.
     """
     if isinstance(doc, dict):
-        text = doc.get("page_content", doc.get("text", ""))
+        candidates = (doc.get("page_content"), doc.get("text"))
     else:
-        text = getattr(doc, "page_content", getattr(doc, "text", ""))
-    return text if isinstance(text, str) else ""
+        candidates = (getattr(doc, "page_content", None), getattr(doc, "text", None))
+    for text in candidates:
+        if isinstance(text, str) and text.strip():
+            return text
+    return ""
 
 
 def build_context(documents: list[Any]) -> str:

@@ -95,10 +95,28 @@ def retrieve_relevant_chunks(
         # prompt builder and the chat renderer already apply.
         if isinstance(doc, dict):
             raw_metadata = doc.get("metadata") or {}
-            text = doc.get("page_content", doc.get("text", "")) or ""
+            candidates = (doc.get("page_content"), doc.get("text"))
         else:
             raw_metadata = getattr(doc, "metadata", None) or {}
-            text = getattr(doc, "page_content", getattr(doc, "text", "")) or ""
+            candidates = (
+                getattr(doc, "page_content", None),
+                getattr(doc, "text", None),
+            )
+        # An unset page_content must not shadow a real text: a JSON
+        # chunk serialising both keys with page_content=None (or
+        # blank, or a stray number) beside text="..." used to reach
+        # the LLM as an empty block, because dict.get/getattr only
+        # fall back when the key/attribute is absent — the same
+        # shadowing rag_chain._chunk_text now guards. A real
+        # page_content still wins when both are set.
+        text = next(
+            (
+                candidate
+                for candidate in candidates
+                if isinstance(candidate, str) and candidate.strip()
+            ),
+            "",
+        )
         # A retrieved chunk can also carry a non-dict metadata value
         # (a stray string from a JSON retriever, for example); dict()
         # on it raises ValueError/TypeError and loses the whole

@@ -220,6 +220,41 @@ def test_retrieve_relevant_chunks_keeps_plain_dict_chunks(monkeypatch):
     assert results[2]["metadata"] == {}
 
 
+def test_retrieve_relevant_chunks_unset_page_content_does_not_shadow_real_text(
+    monkeypatch,
+):
+    # A JSON chunk serialising both keys with page_content unset
+    # (None/blank/a stray number) beside a real text used to reach
+    # the LLM as an empty block, because dict.get only falls back
+    # when the key is absent.
+    class ShadowedStore:
+        def similarity_search_with_relevance_scores(self, question, k, filter):
+            return [
+                (
+                    {
+                        "page_content": None,
+                        "text": "real text",
+                        "metadata": {"page_number": 2},
+                    },
+                    0.9,
+                ),
+                ({"page_content": "  ", "text": "blank-shadowed"}, 0.8),
+                ({"page_content": 123, "text": "number-shadowed"}, 0.7),
+                ({"page_content": "primary", "text": "secondary"}, 0.6),
+            ]
+
+    monkeypatch.setattr(retriever, "get_vector_store", lambda name: ShadowedStore())
+
+    results = retriever.retrieve_relevant_chunks("What is this?", "pdf_docs", "doc-abc")
+
+    assert [result["text"] for result in results] == [
+        "real text",
+        "blank-shadowed",
+        "number-shadowed",
+        "primary",
+    ]
+
+
 def test_retrieve_relevant_chunks_rejects_blank_collection_name(monkeypatch):
     store = install_fake_store(monkeypatch)
 

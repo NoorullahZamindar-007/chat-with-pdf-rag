@@ -562,10 +562,26 @@ def render_retrieved_chunks(chunks) -> None:
             # access on a dict crashed the whole chat render here.
             if isinstance(chunk, dict):
                 metadata = chunk.get("metadata") or {}
-                text = chunk.get("page_content", chunk.get("text", ""))
+                candidates = (chunk.get("page_content"), chunk.get("text"))
             else:
                 metadata = getattr(chunk, "metadata", None) or {}
-                text = getattr(chunk, "page_content", getattr(chunk, "text", ""))
+                candidates = (
+                    getattr(chunk, "page_content", None),
+                    getattr(chunk, "text", None),
+                )
+            # An unset page_content must not shadow a real text (the
+            # same shadowing rag_chain._chunk_text now guards): a JSON
+            # chunk with page_content=None beside text="..." rendered
+            # as an empty chunk here even though the prompt cited it,
+            # and a non-string page_content rendered as a bare number.
+            text = next(
+                (
+                    candidate
+                    for candidate in candidates
+                    if isinstance(candidate, str) and candidate.strip()
+                ),
+                "",
+            )
             # A non-dict metadata value (a stray string from a JSON
             # retriever) has no .get; treat it as no metadata instead
             # of losing the whole render.

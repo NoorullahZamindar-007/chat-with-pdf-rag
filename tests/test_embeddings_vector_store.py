@@ -118,6 +118,12 @@ def test_get_embedding_function_rejects_non_string_provider():
         get_embedding_function(settings, provider=123)
     with pytest.raises(ValueError, match="Unsupported embedding provider"):
         get_embedding_function(SimpleNamespace(embedding_provider=None))
+    # An explicit blank/falsy provider is not an omitted one: "" used
+    # to fall through `provider or settings...` and silently build
+    # the configured embedding function, while "   " correctly raised.
+    for blank in ("", False, 0):
+        with pytest.raises(ValueError, match="Unsupported embedding provider"):
+            get_embedding_function(settings, provider=blank)
 
 
 def test_collection_name_for_hash_rejects_missing_hash():
@@ -449,12 +455,20 @@ def test_add_chunks_to_vector_store_indexes_plain_dict_chunks(monkeypatch):
             "text": "text-key chunk",
             "metadata": {"document_id": "doc", "page_number": 2, "chunk_id": "doc_page_2_chunk_0"},
         },
+        # An unset page_content beside a real text used to be skipped
+        # as empty and never indexed: dict.get only falls back when
+        # the key is absent.
+        {
+            "page_content": None,
+            "text": "shadowed text",
+            "metadata": {"document_id": "doc", "page_number": 3, "chunk_id": "doc_page_3_chunk_0"},
+        },
     ]
 
     added_ids = vector_store.add_chunks_to_vector_store(chunks, "pdf_docs")
 
-    assert added_ids == ["doc_page_1_chunk_0", "doc_page_2_chunk_0"]
-    assert store.added[0][0] == ["dict text", "text-key chunk"]
+    assert added_ids == ["doc_page_1_chunk_0", "doc_page_2_chunk_0", "doc_page_3_chunk_0"]
+    assert store.added[0][0] == ["dict text", "text-key chunk", "shadowed text"]
     assert store.added[0][1][0]["document_id"] == "doc"
     assert store.added[0][1][1]["chunk_id"] == "doc_page_2_chunk_0"
 

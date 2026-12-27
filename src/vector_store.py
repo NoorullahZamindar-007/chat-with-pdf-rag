@@ -119,14 +119,24 @@ def _chunk_text(chunk: Any) -> str:
     # indexed — the same tolerance the retriever and the prompt builder
     # already apply.
     if isinstance(chunk, dict):
-        raw = chunk.get("page_content", chunk.get("text", "")) or ""
+        candidates = (chunk.get("page_content"), chunk.get("text"))
     else:
-        raw = getattr(chunk, "text", getattr(chunk, "page_content", "")) or ""
+        candidates = (getattr(chunk, "text", None), getattr(chunk, "page_content", None))
     # A non-string text (an int page number passed as text, for
     # example) is truthy, so it passed the empty check in the callers
     # and reached Chroma's add_texts, which expects strings and fails
     # deep in the backend; treat it as no text, like clean_text does.
-    return raw if isinstance(raw, str) else ""
+    # An unset first key must not shadow a real second one either: a
+    # JSON chunk carrying page_content=None beside text="..." (or an
+    # object with text="" beside a real page_content) used to be
+    # skipped as empty and never indexed, because dict.get/getattr
+    # only fall back when the key/attribute is absent — the same
+    # shadowing rag_chain._chunk_text now guards. Try each key until
+    # one carries non-blank text; precedence is otherwise unchanged.
+    for raw in candidates:
+        if isinstance(raw, str) and raw.strip():
+            return raw
+    return ""
 
 
 def _chunk_metadata(chunk: Any) -> dict:
