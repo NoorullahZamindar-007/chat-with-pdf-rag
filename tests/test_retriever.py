@@ -255,6 +255,33 @@ def test_retrieve_relevant_chunks_unset_page_content_does_not_shadow_real_text(
     ]
 
 
+def test_retrieve_relevant_chunks_unset_page_number_does_not_shadow_real_page(
+    monkeypatch,
+):
+    # Metadata carrying both keys with page_number unset (None/blank/
+    # a bool) beside a real page used to report that unset value as
+    # the chunk's page, because dict.get only falls back when the
+    # key is absent — even though rag_chain recovers the real page
+    # from the same metadata. A valid page_number still wins.
+    class ShadowedPageStore:
+        def similarity_search_with_relevance_scores(self, question, k, filter):
+            return [
+                ({"page_content": "a", "metadata": {"page_number": None, "page": 5}}, 0.9),
+                ({"page_content": "b", "metadata": {"page_number": "  ", "page": 7}}, 0.8),
+                ({"page_content": "c", "metadata": {"page_number": True, "page": 9}}, 0.7),
+                ({"page_content": "d", "metadata": {"page_number": 3, "page": 9}}, 0.6),
+                ({"page_content": "e", "metadata": {"page_number": "abc"}}, 0.5),
+            ]
+
+    monkeypatch.setattr(
+        retriever, "get_vector_store", lambda name: ShadowedPageStore()
+    )
+
+    results = retriever.retrieve_relevant_chunks("What is this?", "pdf_docs", "doc-abc")
+
+    assert [result["page_number"] for result in results] == [5, 7, 9, 3, None]
+
+
 def test_retrieve_relevant_chunks_rejects_blank_collection_name(monkeypatch):
     store = install_fake_store(monkeypatch)
 
