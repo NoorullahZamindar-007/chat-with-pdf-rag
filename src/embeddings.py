@@ -1,6 +1,19 @@
 from src.config import Settings, get_settings
 
 
+def _model_name(value) -> str:
+    """Return the embedding model name stripped, rejecting a blank one.
+
+    embedding_key already rejects a missing/blank model instead of
+    keying a collection for it; without the same check here the blank
+    name reached the backend and failed there with a confusing error,
+    and a non-string crashed on .strip() below.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("embedding model must not be blank.")
+    return value.strip()
+
+
 def get_embedding_function(settings: Settings | None = None, provider: str | None = None):
     """Create the embedding model selected in .env.
 
@@ -35,7 +48,13 @@ def get_embedding_function(settings: Settings | None = None, provider: str | Non
                 "Run: pip install -r requirements.txt" 
             ) from exc
 
-        return HuggingFaceEmbeddings(model_name=settings.sentence_transformer_model)
+        # Strip like the provider above (and like embedding_key keys
+        # it): a padded model name is not a model the backend can
+        # load, and keying the stripped name while loading the padded
+        # one would name a collection for a model not being used.
+        return HuggingFaceEmbeddings(
+            model_name=_model_name(settings.sentence_transformer_model)
+        )
 
     if selected == "ollama":
         try:
@@ -46,7 +65,7 @@ def get_embedding_function(settings: Settings | None = None, provider: str | Non
             ) from exc 
 
         return OllamaEmbeddings(
-            model=settings.ollama_embed_model,
+            model=_model_name(settings.ollama_embed_model),
             base_url=settings.ollama_base_url,
         )
 

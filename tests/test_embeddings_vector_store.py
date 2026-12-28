@@ -74,6 +74,14 @@ def test_embedding_key_normalises_provider_case_and_alias():
     padded_huggingface = SimpleNamespace(**{**base.__dict__, "embedding_provider": " huggingface "})
     assert embedding_key(padded_ollama) == embedding_key(ollama_lower)
     assert embedding_key(padded_huggingface) == embedding_key(base)
+    # The model is stripped the same way: a padded model keyed
+    # "ollama: nomic-embed-text :...", orphaning the collection the
+    # same model unpadded had already indexed.
+    padded_model = SimpleNamespace(
+        **{**base.__dict__, "embedding_provider": "ollama",
+           "ollama_embed_model": " nomic-embed-text "}
+    )
+    assert embedding_key(padded_model) == embedding_key(ollama_lower)
 
 def test_get_embedding_function_uses_huggingface(monkeypatch):
     created = {}
@@ -506,6 +514,39 @@ def test_get_embedding_function_strips_whitespace_from_provider(monkeypatch):
     assert isinstance(fn, FakeOllamaEmbeddings)
     assert captured["model"] == "nomic-embed-text"
     assert captured["base_url"] == "http://localhost:11434"
+
+
+def test_get_embedding_function_strips_model_and_rejects_blank_model(monkeypatch):
+    # The provider was stripped but the model was passed verbatim, so
+    # a padded model name reached the backend (which cannot load it)
+    # while embedding_key now keys the stripped name. A blank model
+    # likewise failed deep in the backend instead of here, where
+    # embedding_key already rejects it.
+    from src.embeddings import get_embedding_function
+
+    captured = {}
+
+    class FakeOllamaEmbeddings:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    module = types.ModuleType("langchain_ollama")
+    module.OllamaEmbeddings = FakeOllamaEmbeddings
+    monkeypatch.setitem(sys.modules, "langchain_ollama", module)
+
+    settings = SimpleNamespace(
+        embedding_provider="ollama",
+        sentence_transformer_model="sentence-model",
+        ollama_embed_model=" nomic-embed-text ",
+        ollama_base_url="http://localhost:11434",
+    )
+    get_embedding_function(settings)
+    assert captured["model"] == "nomic-embed-text"
+
+    for bad_model in ("", "   ", None, 123):
+        settings.ollama_embed_model = bad_model
+        with pytest.raises(ValueError, match="embedding model must not be blank"):
+            get_embedding_function(settings)
 
 
 def test_vector_store_rejects_blank_collection_name():

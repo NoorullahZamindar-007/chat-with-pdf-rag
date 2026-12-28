@@ -70,7 +70,11 @@ def embedding_key(settings) -> str:
     # embedding call itself would fail later with a backend error.
     if not isinstance(model, str) or not model.strip():
         raise ValueError("embedding model must not be blank.")
-    return f"{provider}:{model}:chunk-{settings.chunk_size}:overlap-{settings.chunk_overlap}"
+    # Strip like the provider above: config values are stripped at
+    # load, but a padded model from a direct caller keyed
+    # "ollama: nomic-embed-text :...", orphaning the collection the
+    # same model unpadded had already indexed.
+    return f"{provider}:{model.strip()}:chunk-{settings.chunk_size}:overlap-{settings.chunk_overlap}"
 
 
 def document_collection_name(document_id: str, settings) -> str:
