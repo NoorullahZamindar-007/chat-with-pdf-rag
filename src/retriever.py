@@ -28,6 +28,35 @@ def _normalised_id(value: Any, name: str) -> str:
     return normalised
 
 
+def _result_page_number(metadata: dict) -> int | None:
+    """Return a retrieved chunk's page, or None when it has no real page.
+
+    The two keys are written by different paths (chunk_pdf_pages adds
+    "page", the chunker stores "page_number"), and a JSON retriever
+    can carry both with one unset: metadata {"page_number": None,
+    "page": 5} used to report page_number=None because dict.get only
+    falls back when the key is absent, even though rag_chain and the
+    chat renderer already recover the real page from the same
+    metadata. A blank/bool/non-numeric page_number shadowed it the
+    same way (True was even reported as the page). Try each key
+    until one parses as a page, like rag_chain._doc_page; a valid
+    "page_number" still wins when both are present.
+    """
+    for raw in (metadata.get("page_number"), metadata.get("page")):
+        if isinstance(raw, bool):
+            continue
+        try:
+            value = float(raw)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if value != value or value in (float("inf"), float("-inf")):
+            continue
+        number = int(value)
+        if number == value and number >= 0:
+            return number
+    return None
+
+
 def retrieve_relevant_chunks(
     question: str,
     collection_name: str,
@@ -127,7 +156,7 @@ def retrieve_relevant_chunks(
         results.append(
             {
                 "text": text,
-                "page_number": metadata.get("page_number", metadata.get("page")),
+                "page_number": _result_page_number(metadata),
                 "similarity_score": score,
                 "metadata": metadata,
             }
