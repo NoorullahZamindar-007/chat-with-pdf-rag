@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -90,6 +91,12 @@ def _page_label(page: Any, name: str, default: str) -> str:
     """
     raw = _page_value(page, name, default)
     if isinstance(raw, bool) or not isinstance(raw, (str, int, float)):
+        return default
+    # A non-finite float label stringified to "inf"/"nan": the chunk was
+    # indexed under document_id "inf" (never matching the retriever's
+    # filter for the real document) with file_name "nan" cited to the
+    # user. It is not a label, so fall back like the other bad values.
+    if isinstance(raw, float) and not math.isfinite(raw):
         return default
     label = str(raw).strip()
     return label or default

@@ -392,3 +392,19 @@ def test_chunk_pages_metadata_none_or_blank_does_not_shadow_top_level(monkeypatc
     )
     assert chunks[0].document_id == "from-metadata"
     assert chunks[0].page_number == 7
+
+
+def test_chunk_pages_non_finite_float_labels_fall_back(monkeypatch):
+    install_fake_splitter(monkeypatch)
+    from src.chunker import chunk_pages
+
+    # inf/nan document_id/file_name stringified to "inf"/"nan", indexing
+    # the chunk under an id the retriever filter never matches.
+    chunks = chunk_pages(
+        [{"text": "hello world", "document_id": float("inf"), "file_name": float("nan")}],
+        chunk_size=50,
+        chunk_overlap=5,
+    )
+    assert chunks[0].document_id == "unknown_document"
+    assert chunks[0].file_name == "unknown.pdf"
+    assert chunks[0].chunk_id.startswith("unknown_document_page_")
