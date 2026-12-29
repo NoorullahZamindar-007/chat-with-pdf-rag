@@ -333,3 +333,12 @@ def test_unique_ints_treats_bare_string_as_one_page():
     assert _unique_ints("12") == [12]
     assert _unique_ints(["12", 3]) == [3, 12]
     assert _unique_ints(b"\x01\x02") == []
+
+
+def test_docs_from_retrieved_chunks_non_string_text_becomes_empty():
+    from src.evaluation import _docs_from_retrieved_chunks
+
+    docs = _docs_from_retrieved_chunks(
+        [{"text": None, "page_number": 2}, {"text": 123, "page_number": 3}]
+    )
+    assert [d.page_content for d in docs] == ["", ""]

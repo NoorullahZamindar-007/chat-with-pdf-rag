@@ -114,7 +114,15 @@ def _docs_from_retrieved_chunks(chunks: list[dict]) -> list[Any]:
         metadata = dict(raw_metadata) if isinstance(raw_metadata, dict) else {}
         metadata.setdefault("page_number", page)
         metadata.setdefault("page", page)
-        docs.append(SimpleNamespace(page_content=chunk.get("text", ""), metadata=metadata))
+        # A non-string text (None/123 from a JSON retriever) built a doc
+        # whose page_content crashed the prompt builder / metrics on
+        # .split()/.lower(); it carries no usable text, so store "".
+        text = chunk.get("text", "")
+        docs.append(
+            SimpleNamespace(
+                page_content=text if isinstance(text, str) else "", metadata=metadata
+            )
+        )
     return docs
 
 
@@ -251,11 +259,18 @@ def run_basic_evaluation(collection_name: str, document_id: str, qa_file: str) -
         )
         docs = _docs_from_retrieved_chunks(retrieved)
         result = answer_question(item["question"], docs, llm)
-        retrieved_pages = _unique_ints(result.get("source_pages")) or _unique_ints(
+        retrieved_pages = _unique_ints(
+            result.get("source_pages") if isinstance(result, dict) else None
+        ) or _unique_ints(
             doc.metadata.get("page") for doc in docs
         )
         retrieval_hit = bool(set(expected_pages) & set(retrieved_pages))
-        generated_answer = result.get("answer", "")
+        # A non-string answer (None from a failed LLM call serialised
+        # through JSON) crashed here on .lower() and again in _metrics
+        # on .split(), losing the whole eval run after retrieval had
+        # already succeeded; treat it as the empty answer it is.
+        raw_answer = result.get("answer", "") if isinstance(result, dict) else ""
+        generated_answer = raw_answer if isinstance(raw_answer, str) else ""
         not_found = NOT_FOUND_TEXT.lower() in generated_answer.lower()
         notes = _notes(retrieval_hit, not_found, expected_pages, retrieved_pages)
 
