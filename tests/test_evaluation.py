@@ -342,3 +342,18 @@ def test_docs_from_retrieved_chunks_non_string_text_becomes_empty():
         [{"text": None, "page_number": 2}, {"text": 123, "page_number": 3}]
     )
     assert [d.page_content for d in docs] == ["", ""]
+
+
+def test_unique_ints_treats_bare_number_as_one_page():
+    # A result's source_pages can be the bare int 5 rather than [5]
+    # (the loader accepts the same scalar shape for expected_pages);
+    # a number is not iterable, so it crashed _unique_ints with a
+    # bare TypeError and lost the whole eval run.
+    from src.evaluation import _unique_ints
+
+    assert _unique_ints(5) == [5]
+    assert _unique_ints(5.0) == [5]
+    assert _unique_ints(0) == [0]
+    assert _unique_ints(True) == []
+    assert _unique_ints(-3) == []
+    assert _unique_ints(3.5) == []
