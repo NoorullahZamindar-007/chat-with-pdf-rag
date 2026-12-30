@@ -140,7 +140,12 @@ def _unique_ints(values) -> list[int]:
     # there, but a result's source_pages can be the bare string).
     # Bytes are the same trap (b"\x01\x02" iterated to pages 1, 2);
     # float() rejects them below, so they drop like other non-pages.
-    if isinstance(values, (str, bytes)):
+    # A bare number is the same single-page shape (a result's
+    # source_pages can be the int 5, not [5], just as the loader
+    # accepts a scalar expected_pages): it is not iterable, so it
+    # crashed the loop below with a bare TypeError and lost the
+    # whole eval run. A bool wraps too and drops in the loop.
+    if isinstance(values, (str, bytes, int, float)):
         values = [values]
     pages = []
     for value in values or []:

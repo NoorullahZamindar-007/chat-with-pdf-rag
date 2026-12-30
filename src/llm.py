@@ -101,6 +101,22 @@ class _CompatLLM:
         return _LLMResponse(content=self.client.generate(prompt))
 
 
+def _clean_client_setting(value: Any, name: str) -> str:
+    """Return a model/base-URL setting stripped, rejecting a blank one.
+
+    The provider above is stripped and the embedding model is stripped
+    in get_embedding_function, but the LLM model and Ollama base URL
+    were passed through verbatim: a padded " llama3.1 " was sent to
+    the provider as the model name (and rejected there), a blank/None
+    model built a client that only failed at the first call, and a
+    None base URL crashed here on .rstrip() with a bare
+    AttributeError. Fail fast with a clear error instead.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must not be blank.")
+    return value.strip()
+
+
 def get_llm_client(settings: Settings | None = None, provider: str | None = None) -> LLMClient:
     """Build the configured LLM client without hardcoding or printing secrets."""
     settings = settings or get_settings()
@@ -124,23 +140,34 @@ def get_llm_client(settings: Settings | None = None, provider: str | None = None
 
     if selected == "groq":
         # Groq is cloud-based and fast. It needs an API key, which must stay secret.
-        if not settings.groq_api_key or settings.groq_api_key == "your_groq_api_key_here":
+        # Strip the key like the provider: a padded key was sent verbatim
+        # in the Authorization header and rejected as invalid, and a
+        # whitespace-only (or padded placeholder) key passed the old
+        # truthiness check and failed the same confusing way at call time.
+        raw_api_key = settings.groq_api_key
+        api_key = raw_api_key.strip() if isinstance(raw_api_key, str) else ""
+        if not api_key or api_key == "your_groq_api_key_here":
             raise MissingApiKeyError("GROQ_API_KEY is missing. Add it to .env or choose Ollama.")
         return LLMClient(
             provider="groq",
-            model=settings.groq_model,
+            model=_clean_client_setting(settings.groq_model, "LLM model"),
             base_url="https://api.groq.com/openai/v1/chat/completions",
-            api_key=settings.groq_api_key,
+            api_key=api_key,
             max_tokens=max_tokens,
             timeout=timeout,
         )
 
     if selected == "ollama":
         # Ollama runs locally, so prompts stay private on your machine.
+        base_url = _clean_client_setting(
+            settings.ollama_base_url, "Ollama base URL"
+        ).rstrip("/")
+        if not base_url:
+            raise ValueError("Ollama base URL must not be blank.")
         return LLMClient(
             provider="ollama",
-            model=settings.ollama_llm_model,
-            base_url=settings.ollama_base_url.rstrip("/"),
+            model=_clean_client_setting(settings.ollama_llm_model, "LLM model"),
+            base_url=base_url,
             max_tokens=max_tokens,
             timeout=timeout,
         )

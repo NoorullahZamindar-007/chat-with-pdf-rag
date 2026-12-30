@@ -669,3 +669,72 @@ def test_llm_client_rejects_non_positive_limits():
                 base_url="https://example.invalid",
                 **kwargs,
             )
+
+
+def test_get_llm_client_strips_model_key_and_base_url():
+    """Padded model/key/base-URL settings must not reach the provider.
+
+    The provider name is stripped, but the model, API key and Ollama
+    base URL were passed through verbatim: a padded model name or key
+    is rejected by the provider, and a padded base URL produced an
+    invalid request URL.
+    """
+    from src.llm import get_llm_client
+
+    settings = SimpleNamespace(
+        llm_provider="groq",
+        groq_api_key="  secret-key  ",
+        groq_model="  llama-3.1-8b-instant  ",
+        ollama_base_url="  http://localhost:11434/  ",
+        ollama_llm_model="  llama3.1  ",
+        llm_max_tokens=800,
+        llm_timeout=60,
+    )
+
+    groq = get_llm_client(settings)
+    assert groq.model == "llama-3.1-8b-instant"
+    assert groq.api_key == "secret-key"
+
+    ollama = get_llm_client(settings, provider="ollama")
+    assert ollama.model == "llama3.1"
+    assert ollama.base_url == "http://localhost:11434"
+
+
+def test_get_llm_client_rejects_blank_model_key_and_base_url():
+    """Blank/None model, key or base URL must fail fast, not at call time.
+
+    A whitespace-only key passed the old truthiness check, a blank or
+    None model built a client that only failed on the first call, and
+    a None Ollama base URL crashed on .rstrip() with AttributeError.
+    """
+    from src.llm import MissingApiKeyError, get_llm_client
+
+    base = dict(
+        llm_provider="groq",
+        groq_api_key="secret-key",
+        groq_model="llama-3.1-8b-instant",
+        ollama_base_url="http://localhost:11434",
+        ollama_llm_model="llama3.1",
+        llm_max_tokens=800,
+        llm_timeout=60,
+    )
+
+    for bad_key in ("   ", "  your_groq_api_key_here  ", 123):
+        with pytest.raises(MissingApiKeyError, match="GROQ_API_KEY"):
+            get_llm_client(SimpleNamespace(**{**base, "groq_api_key": bad_key}))
+
+    for bad_model in ("   ", None, 123):
+        with pytest.raises(ValueError, match="LLM model must not be blank"):
+            get_llm_client(SimpleNamespace(**{**base, "groq_model": bad_model}))
+        with pytest.raises(ValueError, match="LLM model must not be blank"):
+            get_llm_client(
+                SimpleNamespace(**{**base, "ollama_llm_model": bad_model}),
+                provider="ollama",
+            )
+
+    for bad_url in ("   ", None, 123, "///"):
+        with pytest.raises(ValueError, match="Ollama base URL must not be blank"):
+            get_llm_client(
+                SimpleNamespace(**{**base, "ollama_base_url": bad_url}),
+                provider="ollama",
+            )
