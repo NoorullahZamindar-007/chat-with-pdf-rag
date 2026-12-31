@@ -90,6 +90,16 @@ def format_source_pages(pages: list[int]) -> str:
     # instead of the raw TypeError.
     if pages is None:
         raise ValueError("pages must not be None.")
+    # A bare page number (a single-chunk answer's source_pages
+    # serialised as 4, not [4]) used to crash the set comprehension
+    # below with a bare TypeError; the eval loader already treats a
+    # bare numeric source_pages as one page, so do the same here.
+    # A string is not a page list either: "12" iterated character by
+    # character and silently cited no pages.
+    if isinstance(pages, int) and not isinstance(pages, bool):
+        pages = [pages]
+    elif isinstance(pages, (str, bytes)):
+        raise ValueError("pages must be a list of page numbers.")
     # Retrieval returns pages in relevance order with repeats (one per
     # matching chunk), so sort and dedupe for a readable citation list.
     # A None or non-int entry (from a JSON retriever, for example) used
