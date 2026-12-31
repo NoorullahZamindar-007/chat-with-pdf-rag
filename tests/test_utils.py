@@ -66,3 +66,12 @@ def test_format_source_pages_drops_unhashable_entries():
     # before the non-int filter could drop it.
     assert format_source_pages([3, [2], {"page": 4}, 2]) == "pages 2, 3"
     assert format_source_pages([[1]]) == "No source pages"
+
+
+def test_format_source_pages_bare_int_is_one_page():
+    # A bare numeric source_pages (4, not [4]) crashed with a bare
+    # TypeError; the eval loader treats it as one page, so do here.
+    assert format_source_pages(4) == "page 4"
+    assert format_source_pages(-1) == "No source pages"
+    with pytest.raises(ValueError, match="list of page numbers"):
+        format_source_pages("12")
