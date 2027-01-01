@@ -1,4 +1,5 @@
 import hashlib
+import math
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -94,9 +95,12 @@ def format_source_pages(pages: list[int]) -> str:
     # serialised as 4, not [4]) used to crash the set comprehension
     # below with a bare TypeError; the eval loader already treats a
     # bare numeric source_pages as one page, so do the same here.
+    # The bare float/bool shapes (4.0 from a JSON retriever, True)
+    # crashed the same way: wrap them too and let the filter below
+    # keep the integral float / drop the bool, like _unique_ints.
     # A string is not a page list either: "12" iterated character by
     # character and silently cited no pages.
-    if isinstance(pages, int) and not isinstance(pages, bool):
+    if isinstance(pages, (int, float)):
         pages = [pages]
     elif isinstance(pages, (str, bytes)):
         raise ValueError("pages must be a list of page numbers.")
@@ -111,11 +115,23 @@ def format_source_pages(pages: list[int]) -> str:
     # Filter before set(): an unhashable entry (a list/dict page from a
     # JSON retriever) crashed set(pages) with TypeError before the
     # isinstance filter below could drop it like the other non-ints.
+    # An integral float (3.0 from a JSON retriever) is a page
+    # everywhere else in the pipeline (_unique_ints, _source_page,
+    # _result_page_number all keep it), but the int-only filter here
+    # dropped it, so a cited chunk vanished from the citation list.
+    # Keep finite integral floats as ints; non-integral/non-finite
+    # floats are still not pages.
     unique_pages = sorted(
         {
-            page
+            int(page)
             for page in pages
-            if isinstance(page, int) and not isinstance(page, bool) and page >= 0
+            if not isinstance(page, bool)
+            and isinstance(page, (int, float))
+            # isfinite() on a huge int raises OverflowError; ints are
+            # finite by definition, so only floats need the check.
+            and (isinstance(page, int) or math.isfinite(page))
+            and int(page) == page
+            and page >= 0
         }
     )
     if not unique_pages:
