@@ -357,3 +357,22 @@ def test_unique_ints_treats_bare_number_as_one_page():
     assert _unique_ints(True) == []
     assert _unique_ints(-3) == []
     assert _unique_ints(3.5) == []
+
+
+def test_docs_from_retrieved_chunks_unset_metadata_page_does_not_shadow_chunk_page():
+    # Explicit None page keys in metadata shadowed the chunk's real
+    # page_number (setdefault only fills absent keys), so the eval
+    # fallback found no retrieved page and scored a hit as a miss.
+    from src.evaluation import _docs_from_retrieved_chunks
+
+    docs = _docs_from_retrieved_chunks(
+        [{"text": "hi", "page_number": 5, "metadata": {"page_number": None, "page": None}}]
+    )
+    assert docs[0].metadata == {"page_number": 5, "page": 5}
+
+    # The reverse shape: no chunk page, one metadata key set — the
+    # unset key is filled from the set one instead of staying None.
+    docs = _docs_from_retrieved_chunks(
+        [{"text": "hi", "page_number": None, "metadata": {"page": 7}}]
+    )
+    assert docs[0].metadata == {"page": 7, "page_number": 7}

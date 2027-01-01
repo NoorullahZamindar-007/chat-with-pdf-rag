@@ -112,8 +112,26 @@ def _docs_from_retrieved_chunks(chunks: list[dict]) -> list[Any]:
         # retriever already applies before these chunks are built.
         raw_metadata = chunk.get("metadata") or {}
         metadata = dict(raw_metadata) if isinstance(raw_metadata, dict) else {}
-        metadata.setdefault("page_number", page)
-        metadata.setdefault("page", page)
+        # An explicit None/blank page key (a JSON retriever serialising
+        # an unset field) shadowed the chunk's real page_number:
+        # setdefault only fills an absent key, so metadata stayed
+        # {"page_number": None, "page": None} beside page_number=5 and
+        # the eval fallback found no retrieved page, scoring a real
+        # retrieval hit as a miss. Fill unset keys from the first
+        # candidate that actually parses as a page (chunk first, then
+        # either metadata key); valid differing values are left alone.
+        fallback = next(
+            (
+                candidate
+                for candidate in (page, metadata.get("page_number"), metadata.get("page"))
+                if _unique_ints([candidate])
+            ),
+            None,
+        )
+        for key in ("page_number", "page"):
+            current = metadata.get(key)
+            if current is None or (isinstance(current, str) and not current.strip()):
+                metadata[key] = fallback if fallback is not None else page
         # A non-string text (None/123 from a JSON retriever) built a doc
         # whose page_content crashed the prompt builder / metrics on
         # .split()/.lower(); it carries no usable text, so store "".

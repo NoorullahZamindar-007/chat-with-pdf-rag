@@ -75,3 +75,17 @@ def test_format_source_pages_bare_int_is_one_page():
     assert format_source_pages(-1) == "No source pages"
     with pytest.raises(ValueError, match="list of page numbers"):
         format_source_pages("12")
+
+
+def test_format_source_pages_integral_float_pages():
+    # 3.0 (a JSON retriever's page) is kept by _unique_ints/_source_page
+    # but was dropped here, and the bare shapes crashed outright:
+    # format_source_pages(4.0) and format_source_pages(True) raised a
+    # bare TypeError ("'float'/'bool' object is not iterable").
+    assert format_source_pages([3.0, 4]) == "pages 3, 4"
+    assert format_source_pages(4.0) == "page 4"
+    assert format_source_pages(True) == "No source pages"
+    # Non-integral / non-finite floats are still not pages.
+    assert format_source_pages([3.5, float("nan"), float("inf"), 2]) == "page 2"
+    # A huge int must not overflow the float finiteness check.
+    assert format_source_pages([10**400, 3]) == f"pages 3, {10**400}"
