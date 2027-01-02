@@ -839,3 +839,15 @@ def test_indexing_drops_non_scalar_metadata_values(monkeypatch):
     store2 = FakeStore()
     vector_store.index_documents(store2, [chunk], "pdf_docs")
     assert store2.added[0][1] == store.added[0][1]
+
+
+def test_vector_store_rejects_non_finite_float_collection_and_chunk_ids(monkeypatch):
+    # inf/nan stringified to "inf"/"nan": a collection was minted under
+    # that name and every non-finite chunk id collided into one stored
+    # id, instead of rejecting/falling back like other non-ids.
+    from src import vector_store
+
+    for bad in (float("inf"), float("nan")):
+        with pytest.raises(ValueError, match="collection_name must not be blank"):
+            vector_store.get_vector_store(bad)
+        assert vector_store._normalised_chunk_id(bad) is None

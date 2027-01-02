@@ -62,6 +62,11 @@ def _normalised_collection_name(collection_name: Any) -> str:
         collection_name, (str, int, float)
     ):
         raise ValueError("collection_name must not be blank.")
+    # A non-finite float stringified to "inf"/"nan", minting (or
+    # opening) a collection under that name while the retriever now
+    # rejects the same value, so write and read disagreed again.
+    if isinstance(collection_name, float) and not math.isfinite(collection_name):
+        raise ValueError("collection_name must not be blank.")
     normalised = str(collection_name).strip()
     if not normalised:
         raise ValueError("collection_name must not be blank.")
@@ -176,6 +181,11 @@ def _normalised_chunk_id(raw: Any) -> str | None:
     coerce to their stripped string form, anything else is not an id.
     """
     if isinstance(raw, bool) or not isinstance(raw, (str, int, float)):
+        return None
+    # A non-finite float stringified to "inf"/"nan" and was stored as
+    # the chunk id, colliding every such chunk into one id the
+    # in-batch dedupe then dropped; fall back like other non-ids.
+    if isinstance(raw, float) and not math.isfinite(raw):
         return None
     label = str(raw).strip()
     return label or None
