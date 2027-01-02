@@ -408,3 +408,33 @@ def test_chunk_pages_non_finite_float_labels_fall_back(monkeypatch):
     assert chunks[0].document_id == "unknown_document"
     assert chunks[0].file_name == "unknown.pdf"
     assert chunks[0].chunk_id.startswith("unknown_document_page_")
+
+
+def test_chunk_pages_unusable_metadata_does_not_shadow_top_level(monkeypatch):
+    install_fake_splitter(monkeypatch)
+    from src.chunker import chunk_pages
+
+    # None/blank metadata already fell back, but a non-blank unusable
+    # copy still shadowed the real top-level value: {"text": 123}
+    # dropped the page, {"page_number": True} reported page 0, and
+    # {"document_id": inf} indexed under "unknown_document".
+    base = {
+        "text": "hello world",
+        "document_id": "real-doc",
+        "file_name": "guide.pdf",
+        "page_number": 5,
+    }
+    for metadata in (
+        {"text": 123},
+        {"page_number": True},
+        {"page_number": "not-a-page"},
+        {"document_id": float("inf")},
+        {"file_name": ["guide.pdf"]},
+    ):
+        chunks = chunk_pages(
+            [{**base, "metadata": metadata}], chunk_size=50, chunk_overlap=5
+        )
+        assert chunks[0].text == "hello world"
+        assert chunks[0].document_id == "real-doc"
+        assert chunks[0].file_name == "guide.pdf"
+        assert chunks[0].page_number == 5

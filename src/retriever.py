@@ -1,3 +1,4 @@
+import math
 from typing import Any
 
 from src.config import get_settings
@@ -21,6 +22,12 @@ def _normalised_id(value: Any, name: str) -> str:
     here; a bool/list/dict is not an id at all.
     """
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise ValueError(f"{name} must not be blank.")
+    # A non-finite float stringified to "inf"/"nan": the chunker
+    # already falls back for such a document_id instead of indexing
+    # under it, so filtering on "inf" matched nothing and returned
+    # the generic "not found" answer instead of naming the bad id.
+    if isinstance(value, float) and not math.isfinite(value):
         raise ValueError(f"{name} must not be blank.")
     normalised = str(value).strip()
     if not normalised:

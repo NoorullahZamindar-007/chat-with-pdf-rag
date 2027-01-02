@@ -46,7 +46,35 @@ def _page_value(page: Any, name: str, default: Any = None) -> Any:
         isinstance(metadata_value, str) and not metadata_value.strip()
     ):
         return value
+    # The same shadowing with a non-blank unusable value: metadata
+    # {"text": 123} dropped the page as empty, {"page_number": True}
+    # reported page 0, and {"document_id": inf} indexed under
+    # "unknown_document" — each beside a real top-level value the
+    # metadata copy was merely duplicating. A value the field's own
+    # parser would reject/fall back on is "unset" here too, so the
+    # top-level value wins; a usable metadata value still does.
+    if _metadata_value_unusable(name, metadata_value):
+        return value
     return metadata_value
+
+
+def _metadata_value_unusable(name: str, value: Any) -> bool:
+    """True when a metadata copy cannot serve as the named field."""
+    if isinstance(value, bool):
+        return True
+    if name == "text":
+        return not isinstance(value, str)
+    if name in ("document_id", "file_name"):
+        return not isinstance(value, (str, int, float)) or (
+            isinstance(value, float) and not math.isfinite(value)
+        )
+    if name == "page_number":
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return True
+        return not math.isfinite(number) or number < 0
+    return False
 
 
 def _page_number(page: Any) -> int:

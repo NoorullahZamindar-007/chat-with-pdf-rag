@@ -312,3 +312,16 @@ def test_retrieval_normalises_document_id_like_the_index(monkeypatch):
     for bad in (True, ["doc-abc"], {"id": "doc-abc"}):
         with pytest.raises(ValueError, match="document_id"):
             retriever.retrieve_documents(search_store, "What is this?", document_id=bad)
+
+
+def test_retrieval_rejects_non_finite_float_ids(monkeypatch):
+    # inf/nan stringified to "inf"/"nan" and filtered on that, matching
+    # nothing (the chunker never indexes under it) instead of naming
+    # the bad id before any backend call.
+    store = install_fake_store(monkeypatch)
+    for bad in (float("inf"), float("-inf"), float("nan")):
+        with pytest.raises(ValueError, match="document_id"):
+            retriever.retrieve_relevant_chunks("What is this?", "pdf_docs", bad)
+        with pytest.raises(ValueError, match="collection_name"):
+            retriever.retrieve_relevant_chunks("What is this?", bad, "doc-abc")
+    assert store.calls == []
